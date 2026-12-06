@@ -78,25 +78,27 @@ class ClashGeoSiteSplitTests(unittest.TestCase):
         self.assertEqual("MATCH,PROXY", self.cfg["rules"][-1])
 
     def test_minimal_handwritten_supplement(self):
-        """手写域名规则只补极少数缺口（≤3 条）。"""
+        """手写域名规则只补极少数缺口（含 Apple 商店子域补丁 ≤10 条）。"""
         handwritten = [
             ln for ln in self.cfg["rules"]
             if ln.startswith("DOMAIN-SUFFIX,")
         ]
-        self.assertLessEqual(len(handwritten), 3,
-                             "手写域名规则应 ≤3 条,当前 %d" % len(handwritten))
+        self.assertLessEqual(len(handwritten), 10,
+                             "手写域名规则应 ≤10 条,当前 %d" % len(handwritten))
+        self.assertIn("RULE-SET,geosite-apple-cn,DIRECT", self.cfg["rules"])
         self.assertIn("RULE-SET,geosite-cn,DIRECT", self.cfg["rules"])
 
     def test_mrs_rule_providers_match_singbox_sets(self):
-        """四个同源 .mrs 规则集全部到位，无需整包 geosite.dat。"""
+        """五个同源 .mrs 规则集全部到位，无需整包 geosite.dat。"""
         providers = self.cfg["rule-providers"]
-        for tag in ("geosite-private", "geosite-cn", "geosite-geolocation-!cn", "geoip-cn"):
+        for tag in ("geosite-private", "geosite-apple-cn", "geosite-cn", "geosite-geolocation-!cn", "geoip-cn"):
             self.assertIn(tag, providers)
             self.assertEqual("mrs", providers[tag]["format"])
         self.assertNotIn("geodata-mode:", self.yaml_text)
 
     def test_dns_policy_uses_ruleset_geosite_cn(self):
         policy = self.cfg["dns"]["nameserver-policy"]
+        self.assertIn("rule-set:geosite-apple-cn", policy)
         self.assertIn("rule-set:geosite-cn", policy)
         self.assertIn("rule-set:geosite-private", policy)
 

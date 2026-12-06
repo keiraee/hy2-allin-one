@@ -106,10 +106,16 @@ class DomesticCoverageSourceTests(unittest.TestCase):
         )
 
     def test_clash_and_singbox_share_identical_ruleset_tags(self):
-        """Clash .mrs 与 sing-box .srs 必须 1:1 对齐 4 组同源规则集。"""
+        """Clash .mrs 与 sing-box .srs 必须 1:1 对齐 5 组同源规则集。"""
         clash_tags = list(self.clash["rule-providers"].keys())
         sb_tags = [rs["tag"] for rs in self.singbox["route"]["rule_set"]]
-        expected = ["geosite-private", "geosite-cn", "geosite-geolocation-!cn", "geoip-cn"]
+        expected = [
+            "geosite-private",
+            "geosite-apple-cn",
+            "geosite-cn",
+            "geosite-geolocation-!cn",
+            "geoip-cn",
+        ]
         self.assertEqual(expected, clash_tags)
         self.assertEqual(expected, sb_tags)
         for tag, prov in self.clash["rule-providers"].items():
@@ -139,7 +145,16 @@ class DomesticCoverageSourceTests(unittest.TestCase):
         sb_suffixes = set()
         for r in sb_domain_rules:
             sb_suffixes.update(r["domain_suffix"])
-        for suffix in ("lan", "local", "jinritemai.com"):
+        for suffix in (
+            "lan",
+            "local",
+            "jinritemai.com",
+            "apps.apple.com",
+            "itunes.apple.com",
+            "mzstatic.com",
+            "ampaeservices.com",
+            "gc.apple.com",
+        ):
             self.assertIn(f"DOMAIN-SUFFIX,{suffix},DIRECT", self.clash["rules"])
             self.assertIn(suffix, sb_suffixes)
 

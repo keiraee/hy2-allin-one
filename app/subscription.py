@@ -154,6 +154,14 @@ ROUTING_RULESETS: tuple[dict[str, str], ...] = (
         "srs_upstream": "@sing/geo/geosite/private.srs",
     },
     {
+        "tag": "geosite-apple-cn",
+        "behavior": "domain",
+        "mrs_file": "geosite-apple-cn.mrs",
+        "srs_file": "geosite-apple-cn.srs",
+        "mrs_upstream": "@meta/geo/geosite/apple-cn.mrs",
+        "srs_upstream": "@sing/geo/geosite/apple-cn.srs",
+    },
+    {
         "tag": "geosite-cn",
         "behavior": "domain",
         "mrs_file": "geosite-cn.mrs",
@@ -184,6 +192,19 @@ CUSTOM_DIRECT_SUFFIXES: tuple[str, ...] = (
     "lan",
     "local",
     "jinritemai.com",
+)
+
+# Apple 商店与基础服务直连补充后缀：
+# MetaCubeX geosite/apple-cn 仅精确收录 apps.apple.com / itunes.apple.com，
+# 漏掉 amp-api-edge.apps.apple.com、bag.itunes.apple.com 等子域，会落入代理
+# 触发 Fastly/Apple 风控导致 App Store「无法连接」；此处仅补商店/基础服务，
+# 不误伤 Apple Intelligence / Apple TV+ / Apple News 等海外服务。
+APPLE_DIRECT_SUFFIXES: tuple[str, ...] = (
+    "apps.apple.com",
+    "itunes.apple.com",
+    "mzstatic.com",
+    "ampaeservices.com",
+    "gc.apple.com",
 )
 
 # 完整私有/保留 IPv4 网段（对齐 sing-box ip_is_private，含 CGNAT/Tailscale 与组播）
@@ -426,6 +447,7 @@ def subscription_singbox(
             item["download_detour"] = "direct"
         return item
 
+    all_direct_suffixes = [*CUSTOM_DIRECT_SUFFIXES, *APPLE_DIRECT_SUFFIXES]
     if is_112_plus:
         dns_servers: list[dict[str, Any]] = [
             {"type": "https", "tag": "remote", "server": "1.1.1.1", "detour": "proxy"},
@@ -433,9 +455,9 @@ def subscription_singbox(
             {"type": "local", "tag": "local"},
         ]
         dns_rules: list[dict[str, Any]] = [
-            {"query_type": ["HTTPS", "SVCB"], "action": "reject"},
-            {"domain_suffix": [".cn", *CUSTOM_DIRECT_SUFFIXES], "server": "local"},
-            {"rule_set": ["geosite-private", "geosite-cn"], "server": "local"},
+            {"query_type": ["HTTPS", "SVCB"], "action": "predefined", "rcode": "NOERROR"},
+            {"domain_suffix": [".cn", *all_direct_suffixes], "server": "local"},
+            {"rule_set": ["geosite-private", "geosite-apple-cn", "geosite-cn"], "server": "local"},
         ]
     else:
         dns_servers = [
@@ -445,8 +467,8 @@ def subscription_singbox(
         ]
         dns_rules = [
             {"outbound": "any", "server": "local"},
-            {"domain_suffix": [".cn", *CUSTOM_DIRECT_SUFFIXES], "server": "local"},
-            {"rule_set": ["geosite-private", "geosite-cn"], "server": "local"},
+            {"domain_suffix": [".cn", *all_direct_suffixes], "server": "local"},
+            {"rule_set": ["geosite-private", "geosite-apple-cn", "geosite-cn"], "server": "local"},
         ]
 
     route_block: dict[str, Any] = {
@@ -461,9 +483,10 @@ def subscription_singbox(
             {"action": "sniff"},
             {"protocol": "dns", "action": "hijack-dns"},
             {"ip_is_private": True, "outbound": "direct"},
-            {"domain_suffix": list(CUSTOM_DIRECT_SUFFIXES), "outbound": "direct"},
-            # 顺序：私有域名 → 国内域名直连 → 海外域名代理 → 国内纯 IP 兜底直连（禁止合并成 OR 单条）
+            {"domain_suffix": all_direct_suffixes, "outbound": "direct"},
+            # 顺序：私有域名 → Apple 直连 → 国内域名直连 → 海外域名代理 → 国内纯 IP 兜底直连（禁止合并成 OR 单条）
             {"rule_set": ["geosite-private"], "outbound": "direct"},
+            {"rule_set": ["geosite-apple-cn"], "outbound": "direct"},
             {"rule_set": ["geosite-cn"], "outbound": "direct"},
             {"rule_set": ["geosite-geolocation-!cn"], "outbound": "proxy"},
             {"rule_set": ["geoip-cn"], "outbound": "direct"},
@@ -695,8 +718,18 @@ def subscription_yaml(
             f"    url: {url}"
         )
     rule_providers_yaml = "\n".join(provider_blocks)
+    all_direct_suffixes = [*CUSTOM_DIRECT_SUFFIXES, *APPLE_DIRECT_SUFFIXES]
     custom_direct_rules = "\n".join(
-        f"  - DOMAIN-SUFFIX,{suffix},DIRECT" for suffix in CUSTOM_DIRECT_SUFFIXES
+        f"  - DOMAIN-SUFFIX,{suffix},DIRECT" for suffix in all_direct_suffixes
+    )
+    apple_fake_ip_filter = "\n".join(
+        f'    - "+.{suffix}"' for suffix in APPLE_DIRECT_SUFFIXES
+    )
+    apple_dns_policy = "\n".join(
+        f'    "+.{suffix}":\n'
+        "      - https://doh.pub/dns-query\n"
+        "      - https://dns.alidns.com/dns-query"
+        for suffix in APPLE_DIRECT_SUFFIXES
     )
     private_cidr_rules = "\n".join(
         f"  - IP-CIDR,{cidr},DIRECT,no-resolve" for cidr in PRIVATE_IPV4_CIDRS
@@ -757,7 +790,9 @@ dns:
     - "time.*.com"
     - "ntp.*.com"
     - "+.push.apple.com"
+{apple_fake_ip_filter}
     - "rule-set:geosite-private"
+    - "rule-set:geosite-apple-cn"
     - "rule-set:geosite-cn"
   nameserver:
     - https://1.1.1.1/dns-query#PROXY
@@ -769,6 +804,10 @@ dns:
       - system
     "rule-set:geosite-private":
       - system
+{apple_dns_policy}
+    "rule-set:geosite-apple-cn":
+      - https://doh.pub/dns-query
+      - https://dns.alidns.com/dns-query
     "rule-set:geosite-cn":
       - https://doh.pub/dns-query
       - https://dns.alidns.com/dns-query
@@ -795,6 +834,7 @@ rules:
 {custom_direct_rules}
 {private_cidr_rules}
   - RULE-SET,geosite-private,DIRECT
+  - RULE-SET,geosite-apple-cn,DIRECT
   - RULE-SET,geosite-cn,DIRECT
   - RULE-SET,geosite-geolocation-!cn,PROXY
   - RULE-SET,geoip-cn,DIRECT

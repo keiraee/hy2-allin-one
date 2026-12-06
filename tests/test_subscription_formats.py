@@ -209,13 +209,37 @@ class SingBoxTests(unittest.TestCase):
         self.assertEqual("mixed", tun.get("stack"))
         self.assertIn("203.0.113.9/32", tun.get("route_exclude_address", []))
 
-    def test_dns_rejects_https_and_svcb_on_112_plus(self):
+    def test_dns_predefined_noerror_for_https_and_svcb_on_112_plus(self):
+        """HTTPS/SVCB 必须用 predefined NOERROR，不能用 reject（返回 REFUSED 会干扰 iOS App Store）。"""
         rules = self.cfg["dns"]["rules"]
         self.assertTrue(
+            any(
+                set(r.get("query_type", [])) == {"HTTPS", "SVCB"}
+                and r.get("action") == "predefined"
+                and r.get("rcode") == "NOERROR"
+                for r in rules
+            )
+        )
+        self.assertFalse(
             any(
                 set(r.get("query_type", [])) == {"HTTPS", "SVCB"} and r.get("action") == "reject"
                 for r in rules
             )
+        )
+
+    def test_apple_store_direct_rules_before_overseas(self):
+        """geosite-apple-cn 与 App Store 后缀必须在 geosite-geolocation-!cn 之前直连。"""
+        rules = self.cfg["route"]["rules"]
+        idx_apple = next(
+            i for i, r in enumerate(rules) if r.get("rule_set") == ["geosite-apple-cn"] and r.get("outbound") == "direct"
+        )
+        idx_overseas = next(
+            i for i, r in enumerate(rules) if r.get("rule_set") == ["geosite-geolocation-!cn"]
+        )
+        self.assertLess(idx_apple, idx_overseas)
+        dns_rules = self.cfg["dns"]["rules"]
+        self.assertTrue(
+            any("geosite-apple-cn" in r.get("rule_set", []) and r.get("server") == "local" for r in dns_rules)
         )
 
 
