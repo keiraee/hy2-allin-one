@@ -49,6 +49,7 @@ from common import (
     read_env_file,
     reality_dest,
     reality_server_name,
+    resolve_xray_api_port,
     subscription_sni,
     user_is_disabled,
     xray_port,
@@ -101,6 +102,7 @@ BACKUP_OPTIONAL = (
 REBUILD_FILE = Path("/usr/local/lib/hy2-aio/rebuild_config.py")
 XRAY_REBUILD_FILE = Path("/usr/local/lib/hy2-aio/rebuild_xray.py")
 XRAY_CONFIG = Path("/etc/hy2-aio/xray.json")
+XRAY_BIN = Path("/usr/local/bin/xray")
 HY2_OFF_FILE = Path("/etc/hy2-aio/hy2.off")
 XRAY_OFF_FILE = Path("/etc/hy2-aio/xray.off")
 HYSTERIA_CMD_FILE = Path("/run/hy2-aio/hysteria-cmd")
@@ -302,8 +304,8 @@ def net_counters(iface: str) -> tuple[int, int]:
 
 
 
-def hysteria_instance_marker() -> str:
-    """Hysteria 进程的启动标识，用来判断它是否重启过。
+def service_instance_marker(unit: str) -> str:
+    """systemd 服务的进程启动标识，用来判断它是否重启过。
 
     读 /proc/<pid>/stat 的第 22 列（starttime，开机以来的 jiffies）。
     配合 PID 一起用：只有 PID 和 starttime 都一样才算同一个进程
@@ -311,7 +313,7 @@ def hysteria_instance_marker() -> str:
     """
     try:
         pid = subprocess.run(
-            ["systemctl", "show", "hysteria-server.service", "-p", "MainPID", "--value"],
+            ["systemctl", "show", unit, "-p", "MainPID", "--value"],
             capture_output=True, text=True, timeout=3, check=False,
         ).stdout.strip()
         if not pid.isdigit() or int(pid) <= 0:
@@ -325,18 +327,154 @@ def hysteria_instance_marker() -> str:
         return ""
 
 
-def accumulate_user_traffic(user_state: dict[str, Any], raw: dict[str, Any]) -> tuple[int, int]:
+def hysteria_instance_marker() -> str:
+    return service_instance_marker("hysteria-server.service")
+
+
+def xray_instance_marker() -> str:
+    return service_instance_marker("hy2-xray.service")
+
+
+def accumulate_user_traffic(
+    user_state: dict[str, Any],
+    raw: dict[str, Any],
+    *,
+    last_tx_key: str = "last_tx",
+    last_rx_key: str = "last_rx",
+) -> tuple[int, int]:
     raw_tx = int(raw.get("tx", 0) or 0)
     raw_rx = int(raw.get("rx", 0) or 0)
-    tx = counter_delta(raw_tx, int(user_state.get("last_tx", 0) or 0))
-    rx = counter_delta(raw_rx, int(user_state.get("last_rx", 0) or 0))
-    user_state["last_tx"] = raw_tx
-    user_state["last_rx"] = raw_rx
+    tx = counter_delta(raw_tx, int(user_state.get(last_tx_key, 0) or 0))
+    rx = counter_delta(raw_rx, int(user_state.get(last_rx_key, 0) or 0))
+    user_state[last_tx_key] = raw_tx
+    user_state[last_rx_key] = raw_rx
     user_state["month_tx"] = int(user_state.get("month_tx", 0)) + tx
     user_state["month_rx"] = int(user_state.get("month_rx", 0)) + rx
     user_state["lifetime_tx"] = int(user_state.get("lifetime_tx", 0)) + tx
     user_state["lifetime_rx"] = int(user_state.get("lifetime_rx", 0)) + rx
     return tx, rx
+
+
+def parse_xray_stats_payload(payload: Any) -> dict[str, dict[str, int]]:
+    """解析 `xray api statsquery` 的 JSON 输出。
+
+    每条 stat 形如：
+      {"name": "user>>>alice>>>traffic>>>uplink", "value": 12345}
+    返回 {username: {"tx": uplink_bytes, "rx": downlink_bytes}}。
+    """
+    result: dict[str, dict[str, int]] = {}
+    if not isinstance(payload, dict):
+        return result
+    items = payload.get("stat")
+    if not isinstance(items, list):
+        return result
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "")
+        parts = name.split(">>>")
+        if len(parts) != 4 or parts[0] != "user" or parts[2] != "traffic":
+            continue
+        username = parts[1].strip()
+        direction = parts[3].strip().lower()
+        if not username or direction not in ("uplink", "downlink"):
+            continue
+        try:
+            value = int(item.get("value") or 0)
+        except (TypeError, ValueError):
+            continue
+        bucket = result.setdefault(username, {"tx": 0, "rx": 0})
+        if direction == "uplink":
+            bucket["tx"] = max(value, 0)
+        else:
+            bucket["rx"] = max(value, 0)
+    return result
+
+
+def parse_xray_online_payload(payload: Any) -> list[str]:
+    """解析 `xray api statsonlineiplist` 的 JSON 输出，返回去重后的在线 IP 列表。"""
+    if not isinstance(payload, dict):
+        return []
+    ips_raw = payload.get("ips")
+    seen: list[str] = []
+    if isinstance(ips_raw, dict):
+        for key in ips_raw:
+            ip = str(key or "").strip()
+            if ip and ip not in seen:
+                seen.append(ip)
+    elif isinstance(ips_raw, list):
+        for entry in ips_raw:
+            ip = str(entry.get("ip") if isinstance(entry, dict) else entry or "").strip()
+            if ip and ip not in seen:
+                seen.append(ip)
+    return seen
+
+
+def is_transient_xray_error(text: str) -> bool:
+    lowered = str(text or "").lower()
+    return (
+        "connection refused" in lowered
+        or "deadline exceeded" in lowered
+        or "unavailable" in lowered
+        or "timed out" in lowered
+    )
+
+
+def xray_api_query(
+    args: list[str],
+    api_port: int,
+    *,
+    attempts: int = 3,
+    delay: float = 0.2,
+) -> Any:
+    """调用本机 Xray gRPC StatsService（通过自带 `xray api` 子命令）。"""
+    cmd = [str(XRAY_BIN), "api", *args, f"--server=127.0.0.1:{api_port}"]
+    last_error = ""
+    for attempt in range(max(attempts, 1)):
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if result.returncode == 0:
+            raw = result.stdout.strip()
+            if not raw:
+                return {}
+            return json.loads(raw)
+        last_error = (result.stderr or result.stdout or f"exit {result.returncode}").strip()
+        if attempt + 1 >= attempts or not is_transient_xray_error(last_error):
+            raise RuntimeError(last_error)
+        time.sleep(delay)
+    raise RuntimeError(last_error or "xray api 调用失败")
+
+
+def xray_traffic_stats(env: dict[str, str]) -> dict[str, dict[str, int]]:
+    payload = xray_api_query(
+        ["statsquery", "-pattern=user>>>"],
+        resolve_xray_api_port(env),
+    )
+    return parse_xray_stats_payload(payload)
+
+
+def xray_online_ips(env: dict[str, str], usernames: list[str]) -> dict[str, list[str]]:
+    api_port = resolve_xray_api_port(env)
+    online: dict[str, list[str]] = {}
+    for username in usernames:
+        try:
+            payload = xray_api_query(
+                ["statsonlineiplist", f"-email={username}"],
+                api_port,
+                attempts=1,
+            )
+        except Exception:
+            # 用户离线时 Xray 会返回 "not found"，属正常状态
+            continue
+        ips = parse_xray_online_payload(payload)
+        if ips:
+            online[username] = ips
+    return online
 
 
 def is_transient_hysteria_error(error: BaseException) -> bool:
@@ -799,12 +937,46 @@ def collect(run_backup: bool = True) -> dict[str, Any]:
             except Exception:
                 stream_dump = []
 
+        # Xray 重启后 per-user 计数器同样从 0 重来，单独追踪进程标识与基线，
+        # 不与 Hysteria 的 last_tx/last_rx 混用。
+        has_enabled_user = any(not user_is_disabled(info) for info in users.values())
+        xray_instance = xray_instance_marker() if (vless_enabled and has_enabled_user) else ""
+        if xray_instance and state.get("xray_instance") not in (None, "", xray_instance):
+            for user_state in state.get("users", {}).values():
+                if isinstance(user_state, dict):
+                    user_state["xray_last_tx"] = 0
+                    user_state["xray_last_rx"] = 0
+        if xray_instance:
+            state["xray_instance"] = xray_instance
+
+        xray_traffic: dict[str, dict[str, int]] = {}
+        xray_online: dict[str, list[str]] = {}
+        if vless_enabled and has_enabled_user and XRAY_BIN.exists():
+            try:
+                xray_traffic = xray_traffic_stats(env)
+            except Exception as error:
+                xray_traffic = {}
+                errors.append(f"xray stats API: {error}")
+            if xray_traffic:
+                active_xray_users = [
+                    name
+                    for name, info in users.items()
+                    if not user_is_disabled(info)
+                    and mapping_get_ci(xray_traffic, name, users) is not None
+                ]
+                xray_online = xray_online_ips(env, active_xray_users)
+
         state_users = state.setdefault("users", {})
         output_users: list[dict[str, Any]] = []
         timestamp = iso_now()
         remember_user_streams(state, stream_dump, timestamp)
         log_lines = hysteria_connect_log_lines()
         remember_client_ips(state, stream_dump, log_lines, timestamp)
+        if xray_online:
+            for uname, ips in xray_online.items():
+                for ip in ips:
+                    record_client_ip(state, uname, ip, timestamp)
+            prune_client_ips(state)
         remember_log_destinations(state, log_lines, timestamp)
 
         for username, info in sorted(users.items()):
@@ -824,11 +996,23 @@ def collect(run_backup: bool = True) -> dict[str, Any]:
                 tx, rx = accumulate_user_traffic(user_state, raw)
             else:
                 tx = rx = 0
+            xray_raw = mapping_get_ci(xray_traffic, username, users)
+            xray_raw = xray_raw if isinstance(xray_raw, dict) else None
+            if xray_raw is not None:
+                xtx, xrx = accumulate_user_traffic(
+                    user_state,
+                    xray_raw,
+                    last_tx_key="xray_last_tx",
+                    last_rx_key="xray_last_rx",
+                )
+                tx += xtx
+                rx += xrx
             devices_raw = mapping_get_ci(online, username, users)
             try:
                 devices = int(devices_raw or 0)
             except (TypeError, ValueError):
                 devices = 0
+            devices += len(xray_online.get(username) or ())
             if tx or rx or devices:
                 user_state["last_active"] = timestamp
 

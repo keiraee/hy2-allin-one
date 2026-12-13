@@ -105,6 +105,33 @@ def xray_port(env: dict[str, str]) -> str:
     return str(resolve_xray_port(env))
 
 
+XRAY_API_PORT_DEFAULT = 10085
+
+
+def resolve_xray_api_port(env: dict[str, str]) -> int:
+    """Xray 内部 gRPC StatsService 监听端口（仅 127.0.0.1）。"""
+    raw = str(env.get("XRAY_API_PORT") or "").strip()
+    if raw.isdigit() and 1 <= int(raw) <= 65535:
+        return int(raw)
+    occupied: set[int] = {18081}
+    for key, fallback in (
+        ("PANEL_PORT", "443"),
+        ("STATS_PORT", "9999"),
+        ("HY2_PORT", "8443"),
+    ):
+        val = str(env.get(key) or fallback).strip()
+        if val.isdigit():
+            occupied.add(int(val))
+    try:
+        occupied.add(resolve_xray_port(env))
+    except Exception:
+        pass
+    for candidate in range(XRAY_API_PORT_DEFAULT, XRAY_API_PORT_DEFAULT + 50):
+        if candidate not in occupied:
+            return candidate
+    return XRAY_API_PORT_DEFAULT
+
+
 def client_insecure(env: dict[str, str]) -> bool:
     """订阅里要不要带 insecure / skip-cert-verify。"""
     raw = str(env.get("CLIENT_INSECURE", "")).strip().lower()

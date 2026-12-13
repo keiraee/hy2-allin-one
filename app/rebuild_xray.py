@@ -16,6 +16,7 @@ for _cand in (
 from common import (
     read_env_file as read_env,
     reality_dest,
+    resolve_xray_api_port,
     resolve_xray_port,
     user_is_disabled,
 )
@@ -55,15 +56,33 @@ for username, info in sorted(users.items()):
             "id": vless_id,
             "email": username,
             "flow": "xtls-rprx-vision",
+            "level": 0,
         }
     )
 if not clients:
     print("所有用户已禁用：未写入任何 VLESS 账号", file=sys.stderr)
 
+api_port = resolve_xray_api_port(env)
 config = {
     "log": {"loglevel": "warning"},
+    "stats": {},
+    "api": {
+        "tag": "api",
+        "listen": f"127.0.0.1:{api_port}",
+        "services": ["StatsService"],
+    },
+    "policy": {
+        "levels": {
+            "0": {
+                "statsUserUplink": True,
+                "statsUserDownlink": True,
+                "statsUserOnline": True,
+            }
+        }
+    },
     "inbounds": [
         {
+            "tag": "vless-in",
             "listen": "0.0.0.0",
             "port": resolve_xray_port(env),
             "protocol": "vless",
