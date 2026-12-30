@@ -280,13 +280,14 @@ html[data-theme="dark"] .busy-scrim{background:rgba(0,0,0,.55)}
 .client-card.on{border-color:var(--accent)}
 .client-card.on .ip{color:var(--accent)}
 .client-card .meta{font-size:13px;color:var(--faint);margin-top:4px}
-.client-card .row-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.client-card .ip{overflow-wrap:anywhere;min-width:0}
 .flag-icon{width:18px;height:13px;border-radius:2px;overflow:hidden;display:inline-block;flex-shrink:0;box-shadow:0 0 0 1px rgba(128,128,128,.28);vertical-align:-2px}
 .flag-icon svg{display:block;width:100%;height:100%}
 .eg-flag{margin:0 4px 0 5px}
-.geo-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:4px;background:var(--surface-3);border:1px solid var(--line);font-size:11.5px;line-height:1.4;color:var(--text);white-space:nowrap;font-family:var(--font);font-weight:400}
+.geo-badge{align-self:flex-start;max-width:100%;overflow:hidden;display:inline-flex;align-items:center;gap:5px;padding:2px 7px;margin-top:6px;border-radius:4px;background:var(--surface-3);border:1px solid var(--line);font-size:11.5px;line-height:1.4;color:var(--text);white-space:nowrap;font-family:var(--font);font-weight:400}
+.geo-badge .geo-loc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .geo-badge .isp-dot{display:inline-block;width:6px;height:6px;border-radius:50%;flex-shrink:0}
-.geo-badge .isp-text{color:var(--muted)}
+.geo-badge .isp-text{color:var(--muted);flex-shrink:0}
 .isp-cmcc{background:#2a9df4}.isp-cu{background:#e0453a}.isp-ct{background:#2b6de0}.isp-other{background:#8c8c88}
 .week-split{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .week-card{padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
@@ -1499,7 +1500,7 @@ function clientGeoBadge(geo){
   const badge=el("span",{className:"geo-badge"});
   const flag=flagNode(geo.cc);
   if(flag)badge.append(flag);
-  if(geo.loc)badge.append(el("span",{text:geo.loc}));
+  if(geo.loc)badge.append(el("span",{className:"geo-loc",text:geo.loc,title:geo.loc}));
   if(geo.isp){
     badge.append(el("span",{className:"isp-dot "+ispDotClass(geo.isp)}));
     badge.append(el("span",{className:"isp-text",text:geo.isp}));
@@ -1519,10 +1520,8 @@ function renderClientCards(list,live){
     const online=liveIps.has(item.ip);
     const duration=formatDuration(item.session_seconds);
     root.append(el("div",{className:"client-card"+(online?" on":"")},
-      el("div",{className:"row-top"},
-        el("div",{className:"ip",text:item.ip+(item.port?":"+item.port:"")}),
-        clientGeoBadge(item.geo)
-      ),
+      el("div",{className:"ip",text:item.ip+(item.port?":"+item.port:"")}),
+      clientGeoBadge(item.geo),
       el("div",{className:"meta",text:(online?"此刻在线":"最近出现")+" · "+(item.last_seen?relTime(item.last_seen):"--")+(duration?" · 最近连接 "+duration:"")})
     ));
   });

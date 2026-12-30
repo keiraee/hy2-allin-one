@@ -39,7 +39,7 @@ GEO_CACHE_FILE = Path("/var/lib/hy2-aio/ip-geo-cache.json")
 GEO_SUCCESS_TTL = 30 * 86400
 GEO_FAILURE_TTL = 300
 # 缓存格式版本：换主源 / 修地名格式时 +1，旧缓存（含旧 miss 与英文地名）自动作废重查
-GEO_CACHE_VERSION = 2
+GEO_CACHE_VERSION = 3
 GEO_BATCH_URL = "http://ip-api.com/batch?lang=zh-CN&fields=status,countryCode,country,regionName,city,isp,query"
 _GEO_LOCK = threading.Lock()
 _GEO_MISS = object()
@@ -523,6 +523,37 @@ def normalize_isp(raw: Any) -> str:
     return ""
 
 
+PROVINCE_EN_TO_ZH = {
+    "beijing": "北京", "tianjin": "天津", "shanghai": "上海", "chongqing": "重庆",
+    "hebei": "河北", "shanxi": "山西", "shanxi sheng": "陕西", "shaanxi": "陕西",
+    "liaoning": "辽宁", "jilin": "吉林", "heilongjiang": "黑龙江", "jiangsu": "江苏",
+    "zhejiang": "浙江", "anhui": "安徽", "fujian": "福建", "jiangxi": "江西",
+    "shandong": "山东", "henan": "河南", "hubei": "湖北", "hunan": "湖南",
+    "guangdong": "广东", "hainan": "海南", "sichuan": "四川", "guizhou": "贵州",
+    "yunnan": "云南", "shannxi": "陕西", "gansu": "甘肃", "qinghai": "青海",
+    "taiwan": "台湾", "guangxi": "广西", "neimenggu": "内蒙古", "inner mongolia": "内蒙古",
+    "xizang": "西藏", "tibet": "西藏", "ningxia": "宁夏", "xinjiang": "新疆",
+}
+CITY_EN_TO_ZH = {
+    "xian": "西安", "xian city": "西安", "xianyang": "咸阳", "yulin": "榆林",
+    "guangzhou": "广州", "dongguan": "东莞", "shenzhen": "深圳", "foshan": "佛山",
+    "dongguang": "东莞", "guangzhou shi": "广州",
+}
+
+
+def _translate_en_region(region: str, city: str) -> tuple[str, str]:
+    p_key = re.sub(r"\s+sheng$", "", region.lower().strip())
+    prov_zh = PROVINCE_EN_TO_ZH.get(region.lower().strip()) or PROVINCE_EN_TO_ZH.get(p_key, region)
+    if city:
+        c_norm = re.sub(r"[^a-z ]", "", city.lower()).strip()
+        city_zh = CITY_EN_TO_ZH.get(c_norm)
+        if city_zh:
+            city = city_zh
+    if prov_zh and prov_zh != region:
+        region = prov_zh
+    return region, city
+
+
 def _clean_region(text: Any) -> str:
     value = str(text or "").strip()
     for suffix in ("特别行政区", "维吾尔自治区", "回族自治区", "壮族自治区", "自治区", "省", "市"):
@@ -621,8 +652,12 @@ def _fetch_geo_global(ip: str) -> dict[str, str]:
         raise ValueError("ipwho.is failed")
     conn = data.get("connection") if isinstance(data.get("connection"), dict) else {}
     isp = conn.get("isp") or conn.get("org") or ""
+    region_raw, city_raw = data.get("region"), data.get("city")
+    cc_raw = str(data.get("country_code") or "").upper()
+    if cc_raw == "CN":
+        region_raw, city_raw = _translate_en_region(str(region_raw or ""), str(city_raw or ""))
     result = _format_geo_result(
-        str(data.get("country_code")), data.get("region"), data.get("city"), isp,
+        cc_raw, region_raw, city_raw, isp,
         str(data.get("country") or ""),
     )
     if result["cc"] == "CN" and not result["isp"]:
