@@ -37,11 +37,19 @@ CLIENT_ADDR_KEYS = ("addr", "client_addr", "remote_addr", "src_addr")
 # 查失败只记 1 小时，避免一次网络抖动后重启服务才恢复。
 GEO_CACHE_FILE = Path("/var/lib/hy2-aio/ip-geo-cache.json")
 GEO_SUCCESS_TTL = 30 * 86400
-GEO_FAILURE_TTL = 3600
+GEO_FAILURE_TTL = 300
+# 缓存格式版本：换主源 / 修地名格式时 +1，旧缓存（含旧 miss 与英文地名）自动作废重查
+GEO_CACHE_VERSION = 2
+GEO_BATCH_URL = "http://ip-api.com/batch?lang=zh-CN&fields=status,countryCode,country,regionName,city,isp,query"
 _GEO_LOCK = threading.Lock()
 _GEO_MISS = object()
 _GEO_PENDING: set[str] = set()
 GEO_ISP_NAMES = ("电信", "移动", "联通", "广电", "铁通")
+COUNTRY_ZH_BY_CC = {
+    "US": "美国", "SG": "新加坡", "JP": "日本", "HK": "中国香港", "TW": "中国台湾",
+    "KR": "韩国", "GB": "英国", "DE": "德国", "FR": "法国", "CA": "加拿大", "AU": "澳大利亚",
+    "NL": "荷兰", "RU": "俄罗斯", "IN": "印度", "BR": "巴西", "CN": "中国",
+}
 LOG_ISO_RE = re.compile(
     r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?"
 )
@@ -502,11 +510,13 @@ def normalize_isp(raw: Any) -> str:
         if name in text:
             return name
     lowered = text.lower()
-    if any(k in lowered for k in ("china telecom", "chinatelecom")):
+    if any(k in lowered for k in ("china telecom", "chinatelecom", "chinatelecom")):
+        return "电信"
+    if "chinanet" in lowered and "unicom" not in lowered:
         return "电信"
     if any(k in lowered for k in ("china mobile", "chinamobile", "cmcc")):
         return "移动"
-    if any(k in lowered for k in ("china unicom", "chinaunicom", "unicom")):
+    if any(k in lowered for k in ("china unicom", "chinaunicom", "unicom", "cnc group", "china169")):
         return "联通"
     if "broadcast" in lowered or "cbn" in lowered:
         return "广电"
@@ -531,7 +541,8 @@ def _format_geo_result(cc: str, region: Any, city: Any, isp: Any, country_name: 
         loc = f"{prov} {city_text}".strip()
     else:
         loc = prov or city_text
-    return {"cc": cc, "loc": loc, "isp": isp_text, "country": str(country_name or "").strip()}
+    country = COUNTRY_ZH_BY_CC.get(cc) or str(country_name or "").strip()
+    return {"cc": cc, "loc": loc, "isp": isp_text, "country": country}
 
 
 def _http_get_text(url: str, encoding: str = "utf-8", timeout: float = 4.0) -> str:
@@ -540,6 +551,53 @@ def _http_get_text(url: str, encoding: str = "utf-8", timeout: float = 4.0) -> s
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode(encoding, "replace")
+
+
+def _http_post_json(url: str, payload: Any, timeout: float = 5.0) -> list[Any]:
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=body, headers={"Content-Type": "application/json", "User-Agent": "hy2-aio"}
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8", "replace"))
+    if not isinstance(data, list):
+        raise ValueError("batch response not list")
+    return data
+
+
+def fetch_ip_geo_batch(ips: list[str]) -> dict[str, Optional[dict[str, str]]]:
+    """一次批量请求查多个公网 IP（海外 VPS 约 0.2s），未命中的由调用方并发兜底。"""
+    targets = []
+    for ip in ips:
+        try:
+            if ipaddress.ip_address(str(ip)).is_global:
+                targets.append(str(ip))
+        except ValueError:
+            continue
+    found: dict[str, Optional[dict[str, str]]] = {}
+    for start in range(0, len(targets), 100):
+        chunk = targets[start:start + 100]
+        try:
+            rows = _http_post_json(GEO_BATCH_URL, [{"query": ip} for ip in chunk], timeout=5.0)
+        except Exception:
+            break
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            ip = str(row.get("query") or "").strip()
+            if row.get("status") != "success" or not ip:
+                continue
+            g = _format_geo_result(
+                str(row.get("countryCode") or ""),
+                row.get("regionName"),
+                row.get("city"),
+                row.get("isp"),
+                str(row.get("country") or ""),
+            )
+            if g["cc"] == "CN" and not g["loc"]:
+                g["loc"] = "中国"
+            found[ip] = g
+    return found
 
 
 def _fetch_geo_china(ip: str) -> dict[str, str]:
@@ -568,14 +626,29 @@ def _fetch_geo_global(ip: str) -> dict[str, str]:
         str(data.get("country") or ""),
     )
     if result["cc"] == "CN" and not result["isp"]:
-        # 国外库对国内省份/运营商识别弱时，再补一次国内源拿运营商
+        # 国外库运营商识别弱时，再补一次国内源拿运营商（3s 超时，拖慢也不影响主结果）
         try:
-            domestic = _fetch_geo_china(ip)
-            result["loc"] = domestic.get("loc") or result["loc"]
+            domestic = _fetch_geo_china_with_timeout(ip, 3.0)
             result["isp"] = domestic.get("isp") or ""
         except Exception:
             pass
     return result
+
+
+def _fetch_geo_china_with_timeout(ip: str, timeout: float) -> dict[str, str]:
+    text = _http_get_text(
+        f"https://whois.pconline.com.cn/ipJson.jsp?ip={urllib.parse.quote(ip)}&json=true",
+        encoding="gb18030",
+        timeout=timeout,
+    )
+    data = json.loads(text.strip())
+    if not isinstance(data, dict) or data.get("err") or not data.get("pro"):
+        raise ValueError("pconline empty")
+    addr = str(data.get("addr") or "")
+    isp_raw = data.get("isp")
+    if not isp_raw and any(name in addr for name in GEO_ISP_NAMES):
+        isp_raw = addr
+    return _format_geo_result("CN", data.get("pro"), data.get("city"), isp_raw)
 
 
 def fetch_ip_geo(ip: str) -> Optional[dict[str, str]]:
@@ -586,12 +659,9 @@ def fetch_ip_geo(ip: str) -> Optional[dict[str, str]]:
     if not addr.is_global:
         return None
     try:
-        result = _fetch_geo_china(str(addr))
+        result = _fetch_geo_global(str(addr))
     except Exception:
-        try:
-            result = _fetch_geo_global(str(addr))
-        except Exception:
-            return None
+        return None
     if result["cc"] == "CN" and not result["loc"]:
         result["loc"] = "中国"
     return result
@@ -600,7 +670,12 @@ def fetch_ip_geo(ip: str) -> Optional[dict[str, str]]:
 def _load_geo_cache(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        if not isinstance(data, dict):
+            return {}
+        if data.get("v") != GEO_CACHE_VERSION or not isinstance(data.get("items"), dict):
+            # 版本不一致直接视为空缓存（旧 miss / 英文地名不沿用）
+            return {}
+        return data["items"]
     except Exception:
         return {}
 
@@ -634,7 +709,7 @@ def _store_geo_result(path: Path, ip: str, data: Optional[dict[str, str]]) -> No
             if isinstance(v, dict) and now - float(v.get("ts") or 0) < GEO_SUCCESS_TTL * 2
         }
         try:
-            atomic_json(path, cache)
+            atomic_json(path, {"v": GEO_CACHE_VERSION, "items": cache})
         except Exception:
             pass
 
@@ -684,11 +759,21 @@ def attach_ip_geos(
         return {"egress_geo": egress_geo}
 
     def _worker(ips: list[str]) -> None:
-        for one in ips:
-            data = fetch_ip_geo(one)
-            _store_geo_result(path, one, data)
+        try:
+            # 主路径：批量接口一次拿完（约 0.2s）
+            found = fetch_ip_geo_batch(ips)
+            missing = [one for one in ips if not found.get(one)]
+            # 兜底：少量未命中的 IP 并发查 ipwho.is，不串行干等
+            if missing:
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=min(8, len(missing))) as pool:
+                    for one, data in zip(missing, pool.map(fetch_ip_geo, missing)):
+                        found[one] = data
+            for one in ips:
+                _store_geo_result(path, one, found.get(one))
+        finally:
             with _GEO_LOCK:
-                _GEO_PENDING.discard(one)
+                _GEO_PENDING.difference_update(ips)
 
     if not async_lookup:
         _worker(todo)

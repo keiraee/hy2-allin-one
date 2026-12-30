@@ -22,7 +22,7 @@ class IpGeoTests(unittest.TestCase):
 
     def test_format_geo_dedupes_municipality(self):
         g = activity._format_geo_result("cn", "重庆市", "重庆市", "重庆市 电信")
-        self.assertEqual(g, {"cc": "CN", "loc": "重庆", "isp": "电信", "country": ""})
+        self.assertEqual(g, {"cc": "CN", "loc": "重庆", "isp": "电信", "country": "中国"})
         g2 = activity._format_geo_result("CN", "广东省", "深圳市", "中国电信")
         self.assertEqual(g2["loc"], "广东 深圳")
 
@@ -51,15 +51,33 @@ class IpGeoTests(unittest.TestCase):
         for ip in ("192.168.1.5", "127.0.0.1", "10.0.0.2", "not-an-ip", "203.0.113.9"):
             self.assertIsNone(activity.fetch_ip_geo(ip))
 
-    def test_china_source_then_fallback(self):
-        good = {"cc": "CN", "loc": "重庆", "isp": "电信", "country": ""}
-        with mock.patch.object(activity, "_fetch_geo_china", return_value=good) as cn:
-            self.assertEqual(activity.fetch_ip_geo("106.85.76.107"), good)
-            cn.assert_called_once()
-        with mock.patch.object(activity, "_fetch_geo_china", side_effect=OSError("timeout")), \
-             mock.patch.object(activity, "_fetch_geo_global", return_value=good) as glob:
-            self.assertEqual(activity.fetch_ip_geo("106.85.76.107"), good)
-            glob.assert_called_once()
+    def test_normalize_overseas_carrier_names(self):
+        self.assertEqual(activity.normalize_isp("CNC Group CHINA169 Shanni Province Network"), "联通")
+        self.assertEqual(activity.normalize_isp("CHINANET-BACKBONE"), "电信")
+
+    def test_batch_and_concurrent_fallback_in_attach(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "geo.json"
+            good = {"cc": "CN", "loc": "陕西 咸阳", "isp": "联通", "country": "中国"}
+            fallback = {"cc": "CN", "loc": "陕西 西安", "isp": "联通", "country": "中国"}
+            with mock.patch.object(activity, "fetch_ip_geo_batch", return_value={"123.139.61.213": good}), \
+                 mock.patch.object(activity, "fetch_ip_geo", return_value=fallback):
+                rows = [{"ip": "123.139.61.213"}, {"ip": "113.201.133.56"}]
+                activity.attach_ip_geos(rows, "", cache_file=path, async_lookup=False)
+            self.assertEqual(rows[0]["geo"], good)
+            self.assertEqual(rows[1]["geo"], fallback)
+
+    def test_old_cache_version_and_miss_are_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "geo.json"
+            # 模拟旧版（v1）留下的失败 miss 缓存：升级后必须立即作废
+            path.write_text(json.dumps({"123.139.61.213": {"ts": time.time(), "miss": True}}), encoding="utf-8")
+            good = {"cc": "CN", "loc": "陕西 咸阳", "isp": "联通", "country": "中国"}
+            with mock.patch.object(activity, "fetch_ip_geo_batch", return_value={"123.139.61.213": good}) as batch:
+                rows = [{"ip": "123.139.61.213"}]
+                activity.attach_ip_geos(rows, "", cache_file=path, async_lookup=False)
+            batch.assert_called_once()
+            self.assertEqual(rows[0]["geo"], good)
 
     def test_cache_hit_avoids_network_and_attaches(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -77,8 +95,8 @@ class IpGeoTests(unittest.TestCase):
     def test_async_lookup_stores_and_serves_on_next_poll(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "geo.json"
-            expected = {"cc": "CN", "loc": "重庆", "isp": "电信", "country": ""}
-            with mock.patch.object(activity, "fetch_ip_geo", return_value=expected):
+            expected = {"cc": "CN", "loc": "重庆", "isp": "电信", "country": "中国"}
+            with mock.patch.object(activity, "fetch_ip_geo_batch", return_value={"106.85.76.107": expected}):
                 rows1 = [{"ip": "106.85.76.107"}]
                 activity.attach_ip_geos(rows1, "", cache_file=path, async_lookup=False)
                 self.assertEqual(rows1[0]["geo"], expected)
@@ -91,7 +109,8 @@ class IpGeoTests(unittest.TestCase):
     def test_miss_is_cached_for_short_window(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "geo.json"
-            with mock.patch.object(activity, "fetch_ip_geo", return_value=None) as fetch:
+            with mock.patch.object(activity, "fetch_ip_geo_batch", return_value={}) as batch, \
+                 mock.patch.object(activity, "fetch_ip_geo", return_value=None) as fetch:
                 activity.attach_ip_geos([{"ip": "8.8.8.8"}], "", cache_file=path, async_lookup=False)
                 rows = [{"ip": "8.8.8.8"}]
                 activity.attach_ip_geos(rows, "", cache_file=path, async_lookup=False)

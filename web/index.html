@@ -1403,6 +1403,25 @@ function renderDestinations(data){
   renderSiteMix(groupSitesByRoot(siteList));
   renderLiveRows();
   renderSiteRows();
+  scheduleTrafficGeoRetry(data);
+}
+let trafficGeoRetryTimer=null, trafficGeoRetries=0, trafficGeoUser="";
+function scheduleTrafficGeoRetry(data){
+  if(trafficGeoRetryTimer){clearTimeout(trafficGeoRetryTimer);trafficGeoRetryTimer=null}
+  const missingClient=(data.client_ips||[]).some(row=>row.ip&&!row.geo&&row.ip.indexOf(":")<0&&!/^(10\.|192\.168\.|127\.|172\.(1[6-9]|2\d|3[01])\.)/.test(row.ip));
+  const missingEg=!!(data.egress_ip&&!data.egress_geo);
+  if(!missingClient&&!missingEg){trafficGeoRetries=0;return}
+  if(trafficGeoRetries>=6)return;
+  const username=String(data.username||"");
+  if(username!==trafficGeoUser){trafficGeoUser=username;trafficGeoRetries=0}
+  trafficGeoRetries++;
+  trafficGeoRetryTimer=setTimeout(async()=>{
+    trafficGeoRetryTimer=null;
+    try{
+      const res=await apiPost("api/user/traffic",{username});
+      if(res&&typeof renderTraffic==="function")renderTraffic(res);
+    }catch(e){}
+  },3000);
 }
 function renderWeekSplit(series,hasSeries){
   const root=$("trafficWeek");
