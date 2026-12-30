@@ -34,7 +34,7 @@ CLIENT_IP_MAX = 8
 CLIENT_ADDR_KEYS = ("addr", "client_addr", "remote_addr", "src_addr")
 
 # IP 归属缓存：IP 段归属几个月才变一次，成功结果缓存 30 天；
-# 查失败只记 1 小时，避免一次网络抖动后重启服务才恢复。
+# 查失败只缓存 5 分钟，避免一次网络抖动后重启服务才恢复。
 GEO_CACHE_FILE = Path("/var/lib/hy2-aio/ip-geo-cache.json")
 GEO_SUCCESS_TTL = 30 * 86400
 GEO_FAILURE_TTL = 300
@@ -510,7 +510,7 @@ def normalize_isp(raw: Any) -> str:
         if name in text:
             return name
     lowered = text.lower()
-    if any(k in lowered for k in ("china telecom", "chinatelecom", "chinatelecom")):
+    if any(k in lowered for k in ("china telecom", "chinatelecom")):
         return "电信"
     if "chinanet" in lowered and "unicom" not in lowered:
         return "电信"
@@ -525,7 +525,7 @@ def normalize_isp(raw: Any) -> str:
 
 PROVINCE_EN_TO_ZH = {
     "beijing": "北京", "tianjin": "天津", "shanghai": "上海", "chongqing": "重庆",
-    "hebei": "河北", "shanxi": "山西", "shanxi sheng": "陕西", "shaanxi": "陕西",
+    "hebei": "河北", "shanxi": "山西", "shaanxi sheng": "陕西", "shaanxi": "陕西",
     "liaoning": "辽宁", "jilin": "吉林", "heilongjiang": "黑龙江", "jiangsu": "江苏",
     "zhejiang": "浙江", "anhui": "安徽", "fujian": "福建", "jiangxi": "江西",
     "shandong": "山东", "henan": "河南", "hubei": "湖北", "hunan": "湖南",
@@ -801,8 +801,15 @@ def attach_ip_geos(
             # 兜底：少量未命中的 IP 并发查 ipwho.is，不串行干等
             if missing:
                 from concurrent.futures import ThreadPoolExecutor
+
+                def _safe_fetch(ip: str) -> Optional[dict[str, str]]:
+                    try:
+                        return fetch_ip_geo(ip)
+                    except Exception:
+                        return None
+
                 with ThreadPoolExecutor(max_workers=min(8, len(missing))) as pool:
-                    for one, data in zip(missing, pool.map(fetch_ip_geo, missing)):
+                    for one, data in zip(missing, pool.map(_safe_fetch, missing)):
                         found[one] = data
             for one in ips:
                 _store_geo_result(path, one, found.get(one))
@@ -816,7 +823,11 @@ def attach_ip_geos(
             cached = _lookup_cached_geo(path, item.get("ip", ""))
             if cached and cached is not _GEO_MISS:
                 item["geo"] = cached
-        return {"egress_geo": _lookup_cached_geo(path, egress) if egress else None}
+        sync_egress = _lookup_cached_geo(path, egress) if egress else None
+        # 缓存 miss 的内部哨兵法不能外泄（否则 JSON 序列化直接炸）
+        if not isinstance(sync_egress, dict):
+            sync_egress = None
+        return {"egress_geo": sync_egress}
 
     with _GEO_LOCK:
         fresh = [one for one in todo if one not in _GEO_PENDING]

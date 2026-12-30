@@ -117,6 +117,25 @@ class IpGeoTests(unittest.TestCase):
                 fetch.assert_called_once()
                 self.assertNotIn("geo", rows[0])
 
+    def test_shanxi_sheng_is_shanxi_not_shaanxi(self):
+        self.assertEqual(activity._translate_en_region("Shanxi Sheng", "")[0], "山西")
+        self.assertEqual(activity._translate_en_region("Shaanxi Sheng", "")[0], "陕西")
+        self.assertEqual(activity._translate_en_region("Shaanxi", "Xi’an"), ("陕西", "西安"))
+
+    def test_sync_branch_never_returns_miss_sentinel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "geo.json"
+            # 出口 IP 是缓存的 miss，但客户端有新 IP 触发 todo 非空 → 走同步收尾分支
+            activity._store_geo_result(path, "8.8.4.4", None)
+            good = {"cc": "AU", "loc": "", "isp": "", "country": "澳大利亚"}
+            with mock.patch.object(activity, "fetch_ip_geo_batch", return_value={"1.1.1.1": good}), \
+                 mock.patch.object(activity, "fetch_ip_geo", return_value=None):
+                info = activity.attach_ip_geos(
+                    [{"ip": "1.1.1.1"}], "8.8.4.4", cache_file=path, async_lookup=False
+                )
+            self.assertIsNone(info["egress_geo"])
+            json.dumps(info)  # 必须可序列化
+
     def test_frontend_renders_flag_badge_and_isp_dot(self):
         panel = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn("function flagNode(", panel)

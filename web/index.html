@@ -907,7 +907,7 @@ function setNoteModal(open,username,note){
 function setTrafficModal(open){
   $("trafficModal").classList.toggle("open",!!open);
   $("trafficModal").setAttribute("aria-hidden",open?"false":"true");
-  if(!open)return;
+  if(!open){resetTrafficGeoRetry();return}
 }
 function pad2(n){return String(n).padStart(2,"0")}
 function sortValue(row,key){
@@ -1059,6 +1059,7 @@ function hourLabel(date){
 }
 async function openTraffic(username){
   closeMenus();
+  resetTrafficGeoRetry();
   setTrafficModal(true);
   $("trafficUser").textContent=username+" · 近 7 日";
   $("trafficSummary").textContent="正在整理 "+username+" 的用量…";
@@ -1407,6 +1408,10 @@ function renderDestinations(data){
   scheduleTrafficGeoRetry(data);
 }
 let trafficGeoRetryTimer=null, trafficGeoRetries=0, trafficGeoUser="";
+function resetTrafficGeoRetry(){
+  if(trafficGeoRetryTimer){clearTimeout(trafficGeoRetryTimer);trafficGeoRetryTimer=null}
+  trafficGeoRetries=0;trafficGeoUser="";
+}
 function scheduleTrafficGeoRetry(data){
   if(trafficGeoRetryTimer){clearTimeout(trafficGeoRetryTimer);trafficGeoRetryTimer=null}
   const missingClient=(data.client_ips||[]).some(row=>row.ip&&!row.geo&&row.ip.indexOf(":")<0&&!/^(10\.|192\.168\.|127\.|172\.(1[6-9]|2\d|3[01])\.)/.test(row.ip));
