@@ -280,6 +280,14 @@ html[data-theme="dark"] .busy-scrim{background:rgba(0,0,0,.55)}
 .client-card.on{border-color:var(--accent)}
 .client-card.on .ip{color:var(--accent)}
 .client-card .meta{font-size:13px;color:var(--faint);margin-top:4px}
+.client-card .row-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.flag-icon{width:18px;height:13px;border-radius:2px;overflow:hidden;display:inline-block;flex-shrink:0;box-shadow:0 0 0 1px rgba(128,128,128,.28);vertical-align:-2px}
+.flag-icon svg{display:block;width:100%;height:100%}
+.eg-flag{margin:0 4px 0 5px}
+.geo-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:4px;background:var(--surface-3);border:1px solid var(--line);font-size:11.5px;line-height:1.4;color:var(--text);white-space:nowrap;font-family:var(--font);font-weight:400}
+.geo-badge .isp-dot{display:inline-block;width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.geo-badge .isp-text{color:var(--muted)}
+.isp-cmcc{background:#2a9df4}.isp-cu{background:#e0453a}.isp-ct{background:#2b6de0}.isp-other{background:#8c8c88}
 .week-split{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .week-card{padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
 .week-card .label{font-size:13px;color:var(--muted)}
@@ -1373,7 +1381,13 @@ function renderDayNight(hourTotals,hasSeries){
 }
 function renderDestinations(data){
   const ip=String(data.egress_ip||"").trim()||"--";
-  $("trafficEgressLine").textContent="出口 IP："+ip+"（外站看到的地址）";
+  const egLine=$("trafficEgressLine");
+  clearNode(egLine);
+  egLine.append("出口 IP："+ip);
+  const egGeo=data.egress_geo||null;
+  const egFlag=flagNode(egGeo&&egGeo.cc);
+  if(egFlag){egFlag.classList.add("eg-flag");egLine.append(egFlag)}
+  egLine.append(egGeo&&egGeo.country?("（"+egGeo.country+" · 外站看到的地址）"):"（外站看到的地址）");
   liveList=Array.isArray(data.live)?data.live:[];
   siteList=(Array.isArray(data.sites)?data.sites:[]).map(row=>Object.assign({},row,{share:siteSharePct(row,data.sites||[])}));
   const liveCount=liveList.length, siteCount=siteList.length;
@@ -1427,6 +1441,52 @@ function renderWeekSplit(series,hasSeries){
     else hint.textContent="近 7 日工作日和周末差不多。";
   }
 }
+const FLAG_SVGS={
+  cn:'<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#de2910"/><g fill="#ffde00"><polygon points="6,3 7.18,6.62 11,6.62 8.05,8.82 9.18,12.42 6,10.22 2.82,12.42 3.95,8.82 1,6.62 4.82,6.62"/><circle cx="12.5" cy="2.6" r="1.05"/><circle cx="15.4" cy="5" r="1.05"/><circle cx="15.4" cy="8.8" r="1.05"/><circle cx="12.5" cy="11.2" r="1.05"/></g></svg>',
+  us:'<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#fff"/><g fill="#b22234"><rect y="0" width="30" height="1.54"/><rect y="3.08" width="30" height="1.54"/><rect y="6.16" width="30" height="1.54"/><rect y="9.24" width="30" height="1.54"/><rect y="12.32" width="30" height="1.54"/><rect y="15.4" width="30" height="1.54"/><rect y="18.48" width="30" height="1.54"/></g><rect width="12" height="10.78" fill="#3c3b6e"/><g fill="#fff"><circle cx="3" cy="2.6" r=".8"/><circle cx="6" cy="2.6" r=".8"/><circle cx="9" cy="2.6" r=".8"/><circle cx="4.5" cy="5.4" r=".8"/><circle cx="7.5" cy="5.4" r=".8"/><circle cx="3" cy="8.2" r=".8"/><circle cx="6" cy="8.2" r=".8"/><circle cx="9" cy="8.2" r=".8"/></g></svg>',
+  jp:'<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="5" fill="#bc002d"/></svg>',
+  hk:'<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#de2910"/><circle cx="15" cy="10" r="4" fill="#fff"/></svg>',
+  sg:'<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#ed2939"/><rect y="10" width="30" height="10" fill="#fff"/><circle cx="9" cy="5" r="4" fill="#fff"/><circle cx="10.5" cy="4.4" r="3.5" fill="#ed2939"/></svg>'
+};
+function flagNode(cc){
+  const code=String(cc||"").trim().toLowerCase();
+  const wrap=el("span",{className:"flag-icon","aria-hidden":"true"});
+  if(FLAG_SVGS[code]){
+    wrap.innerHTML=FLAG_SVGS[code];
+    return wrap;
+  }
+  if(/^[a-z]{2}$/.test(code)){
+    const flag=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    flag.setAttribute("viewBox","0 0 30 20");
+    const rect=document.createElementNS("http://www.w3.org/2000/svg","rect");
+    rect.setAttribute("width","30");rect.setAttribute("height","20");rect.setAttribute("fill","#64748b");
+    const txt=document.createElementNS("http://www.w3.org/2000/svg","text");
+    txt.setAttribute("x","15");txt.setAttribute("y","13.5");txt.setAttribute("text-anchor","middle");
+    txt.setAttribute("fill","#ffffff");txt.setAttribute("font-size","9");txt.setAttribute("font-family","sans-serif");
+    txt.textContent=code.toUpperCase();
+    flag.append(rect,txt);wrap.appendChild(flag);
+    return wrap;
+  }
+  return null;
+}
+function ispDotClass(isp){
+  if(isp==="移动")return "isp-cmcc";
+  if(isp==="联通")return "isp-cu";
+  if(isp==="电信")return "isp-ct";
+  return "isp-other";
+}
+function clientGeoBadge(geo){
+  if(!geo||(!geo.loc&&!geo.isp))return null;
+  const badge=el("span",{className:"geo-badge"});
+  const flag=flagNode(geo.cc);
+  if(flag)badge.append(flag);
+  if(geo.loc)badge.append(el("span",{text:geo.loc}));
+  if(geo.isp){
+    badge.append(el("span",{className:"isp-dot "+ispDotClass(geo.isp)}));
+    badge.append(el("span",{className:"isp-text",text:geo.isp}));
+  }
+  return badge;
+}
 function renderClientCards(list,live){
   const root=$("trafficClients");
   if(!root)return;
@@ -1440,7 +1500,10 @@ function renderClientCards(list,live){
     const online=liveIps.has(item.ip);
     const duration=formatDuration(item.session_seconds);
     root.append(el("div",{className:"client-card"+(online?" on":"")},
-      el("div",{className:"ip",text:item.ip+(item.port?":"+item.port:"")}),
+      el("div",{className:"row-top"},
+        el("div",{className:"ip",text:item.ip+(item.port?":"+item.port:"")}),
+        clientGeoBadge(item.geo)
+      ),
       el("div",{className:"meta",text:(online?"此刻在线":"最近出现")+" · "+(item.last_seen?relTime(item.last_seen):"--")+(duration?" · 最近连接 "+duration:"")})
     ));
   });

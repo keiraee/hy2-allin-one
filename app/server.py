@@ -1493,6 +1493,7 @@ from activity import (
     TRAFFIC_HISTORY_DAYS,
     USERNAME_PATTERN,
     apply_seen_time,
+    attach_ip_geos,
     canonical_username as _canonical_username,
     client_ips_for_user as _client_ips_for_user,
     history_files as _history_files,
@@ -1667,6 +1668,8 @@ def user_traffic_analysis(username: str) -> dict[str, Any]:
             seconds = by_ip.get(item["ip"])
             if seconds:
                 item["session_seconds"] = int(seconds)
+    client_ips = client_ips[:CLIENT_IP_MAX]
+    geo_info = attach_ip_geos(client_ips, egress)
     peak: Optional[dict[str, Any]] = None
     for item in series:
         delta_total = int(item["up"]) + int(item["down"])
@@ -1690,7 +1693,8 @@ def user_traffic_analysis(username: str) -> dict[str, Any]:
         "has_history": bool(series),
         "peak": peak,
         "egress_ip": egress,
-        "client_ips": client_ips[:CLIENT_IP_MAX],
+        "egress_geo": geo_info.get("egress_geo"),
+        "client_ips": client_ips,
         "live": live,
         "sites": sites_for_user(username),
         "online": int(snapshot.get("online", 0) or 0),
