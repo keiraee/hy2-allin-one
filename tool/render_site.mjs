@@ -25,6 +25,10 @@ const escapeHtml = (str) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
 
+const DEFAULT_STATS_SRC = 'https://stats.keiraee.top/script.js?siteId=1ab89fb2-172c-4326-81dc-a30d0e41a330';
+const statsSrc = process.env.SITE_STATS_SRC !== undefined ? process.env.SITE_STATS_SRC.trim() : DEFAULT_STATS_SRC;
+const statsTag = statsSrc ? `<script defer src="${escapeHtml(statsSrc)}"></script>` : '';
+
 const formatInlineMd = (raw) => {
   // Escape HTML first, then restore safe inline code and strong emphasis.
   let s = escapeHtml(raw);
@@ -124,8 +128,8 @@ function renderReleaseAssets(release, latestTag) {
               <div class="asset-meta num">${escapeHtml(sizeStr)}${shaShort ? ` · SHA256 ${escapeHtml(shaShort)}` : ''}</div>
             </div>
             <div class="asset-actions">
-              ${digest ? `<button class="copy-chip subtle" type="button" data-copy-raw="${escapeHtml(digest)}" title="复制 SHA256"><svg class="ico-sm" aria-hidden="true"><use href="#i-copy"/></svg><span>SHA256</span></button>` : ''}
-              <a class="asset-dl" href="${escapeHtml(url)}" rel="noopener noreferrer"><svg class="ico-sm" aria-hidden="true"><use href="#i-download"/></svg><span>下载</span></a>
+              ${digest ? `<button class="copy-chip subtle" type="button" data-copy-raw="${escapeHtml(digest)}" data-sha-file="${escapeHtml(name)}" title="复制 SHA256"><svg class="ico-sm" aria-hidden="true"><use href="#i-copy"/></svg><span>SHA256</span></button>` : ''}
+              <a class="asset-dl" href="${escapeHtml(url)}" rel="noopener noreferrer" data-track="download_click" data-track-name="${escapeHtml(name)}" data-track-source="release_asset" data-track-location="deploy" data-track-version="${escapeHtml(latestTag)}"><svg class="ico-sm" aria-hidden="true"><use href="#i-download"/></svg><span>下载</span></a>
             </div>
           </div>`;
       })
@@ -141,6 +145,7 @@ function renderReleaseAssets(release, latestTag) {
       url: `${rawBase}/hy2.sh`,
       rec: true,
       btnText: '直链',
+      key: 'script',
     },
     {
       name: 'SHA256SUMS',
@@ -148,6 +153,7 @@ function renderReleaseAssets(release, latestTag) {
       url: `${rawBase}/SHA256SUMS`,
       rec: false,
       btnText: '查看',
+      key: 'checksums',
     },
     {
       name: `hy2-allin-one-${latestTag}.tar.gz`,
@@ -155,6 +161,7 @@ function renderReleaseAssets(release, latestTag) {
       url: `${repoUrl}/archive/refs/tags/${encodeURIComponent(latestTag)}.tar.gz`,
       rec: false,
       btnText: '下载',
+      key: 'tarball',
     },
     {
       name: `hy2-allin-one-${latestTag}.zip`,
@@ -162,6 +169,7 @@ function renderReleaseAssets(release, latestTag) {
       url: `${repoUrl}/archive/refs/tags/${encodeURIComponent(latestTag)}.zip`,
       rec: false,
       btnText: '下载',
+      key: 'zipball',
     },
   ];
 
@@ -174,7 +182,7 @@ function renderReleaseAssets(release, latestTag) {
               <div class="asset-meta">${escapeHtml(item.meta)}</div>
             </div>
             <div class="asset-actions">
-              <a class="asset-dl" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">
+              <a class="asset-dl" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" data-track="download_click" data-track-name="${escapeHtml(item.key)}" data-track-source="direct" data-track-location="deploy" data-track-version="${escapeHtml(latestTag)}">
                 <svg class="ico-sm" aria-hidden="true"><use href="#i-download"/></svg>
                 <span>${escapeHtml(item.btnText)}</span>
               </a>
@@ -233,7 +241,7 @@ function renderTimeline(versions) {
       return `
         <article class="rel-card${collapsed}" data-has-features="${hasFeat}" data-has-fixes="${hasFix}" data-search="${escapeHtml(searchBlob)}">
           <div class="rel-head">
-            <a class="rel-tag" href="${repoUrl}/releases/tag/${encodeURIComponent(v.tag)}" target="_blank" rel="noopener noreferrer">
+            <a class="rel-tag" href="${repoUrl}/releases/tag/${encodeURIComponent(v.tag)}" target="_blank" rel="noopener noreferrer" data-track="outbound_click" data-track-target="release_tag" data-track-location="changelog" data-track-version="${escapeHtml(v.tag)}">
               <span>${escapeHtml(v.tag)}</span>
               <svg class="ico-xs" aria-hidden="true"><use href="#i-arrow-up-right"/></svg>
             </a>
@@ -299,6 +307,7 @@ const html = template
   .replaceAll('__SHA256_RAW_ATTR__', escapeHtml(rawShaAttr))
   .replaceAll('__SHA256_ROWS__', renderSha256Rows(shaRows))
   .replaceAll('__TIMELINE_HTML__', renderTimeline(versions))
+  .replaceAll('__STATS_TAG__', statsTag)
   .replaceAll('__LD_JSON__', ldJson);
 
 // Fail fast if any placeholder token leaked through.

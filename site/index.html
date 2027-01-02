@@ -33,6 +33,7 @@
   <link rel="preload" href="assets/fonts/lxgw-wenkai-medium.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/jetbrains-mono-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/styles.css">
+  __STATS_TAG__
   <script type="application/ld+json">__LD_JSON__</script>
 </head>
 <body>
@@ -84,7 +85,7 @@
           <svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg>
           <svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg>
         </button>
-        <a class="gh-pill" href="__REPO_URL__" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库">
+        <a class="gh-pill" href="__REPO_URL__" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" data-track="outbound_click" data-track-target="github_repo" data-track-location="topbar">
           <svg class="ico" aria-hidden="true"><use href="#i-github"/></svg>
           <span class="gh-label">GitHub</span>
           <span class="gh-stars">
@@ -473,7 +474,7 @@ hy2 show    # 查看订阅信息</code></pre>
                 <span class="release-badge num">__LATEST_TAG__</span>
                 <span class="release-date num">__LATEST_DATE__</span>
               </div>
-              <a class="btn-link" href="__REPO_URL__/releases/tag/__LATEST_TAG__" target="_blank" rel="noopener noreferrer">
+              <a class="btn-link" href="__REPO_URL__/releases/tag/__LATEST_TAG__" target="_blank" rel="noopener noreferrer" data-track="outbound_click" data-track-target="release_latest" data-track-location="deploy" data-track-version="__LATEST_TAG__">
                 <span>Release</span>
                 <svg class="ico-xs" aria-hidden="true"><use href="#i-arrow-up-right"/></svg>
               </a>
@@ -491,7 +492,7 @@ hy2 show    # 查看订阅信息</code></pre>
                   <span>复制全部</span>
                 </button>
               </div>
-              <details class="checksum-details">
+              <details class="checksum-details" id="sha256Details">
                 <summary>
                   <span>查看完整校验清单</span>
                   <svg class="ico-sm chev" aria-hidden="true"><use href="#i-chevron-down"/></svg>
@@ -560,10 +561,10 @@ hy2 show    # 查看订阅信息</code></pre>
         <span class="footer-note">MIT · © 2026 keiraee · 自托管 LXGW WenKai / JetBrains Mono</span>
       </div>
       <div class="footer-links">
-        <a href="__REPO_URL__" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="__REPO_URL__/releases" target="_blank" rel="noopener noreferrer">Releases</a>
-        <a href="__REPO_URL__/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">CHANGELOG</a>
-        <a href="__REPO_URL__/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        <a href="__REPO_URL__" target="_blank" rel="noopener noreferrer" data-track="outbound_click" data-track-target="github_repo" data-track-location="footer">GitHub</a>
+        <a href="__REPO_URL__/releases" target="_blank" rel="noopener noreferrer" data-track="outbound_click" data-track-target="releases" data-track-location="footer">Releases</a>
+        <a href="__REPO_URL__/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" data-track="outbound_click" data-track-target="changelog" data-track-location="footer">CHANGELOG</a>
+        <a href="__REPO_URL__/issues" target="_blank" rel="noopener noreferrer" data-track="outbound_click" data-track-target="issues" data-track-location="footer">Issues</a>
       </div>
     </div>
     <div class="watermark" aria-hidden="true">HY2 AIO</div>

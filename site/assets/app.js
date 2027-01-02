@@ -6,6 +6,49 @@
   var metaScheme = document.querySelector('meta[name="color-scheme"]');
   var mediaDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var latestTagEl = document.querySelector('.release-badge');
+  var latestTag = latestTagEl ? latestTagEl.textContent.trim() : 'v2.1.3';
+
+  // InsightFlare analytics helper (non-blocking, queued until script ready, silent on adblock)
+  var pendingEvents = [];
+  function track(name, props) {
+    if (!name) return;
+    var payload = props && typeof props === 'object' ? props : {};
+    try {
+      var api = window.insightflare;
+      if (api && typeof api.track === 'function') {
+        api.track(name, payload);
+        return;
+      }
+      if (pendingEvents.length < 20) pendingEvents.push([name, payload]);
+    } catch (e) {}
+  }
+  function flushPendingEvents() {
+    try {
+      var api = window.insightflare;
+      if (!api || typeof api.track !== 'function' || !pendingEvents.length) return;
+      while (pendingEvents.length) {
+        var item = pendingEvents.shift();
+        api.track(item[0], item[1]);
+      }
+    } catch (e) {}
+  }
+  window.addEventListener('load', function () {
+    flushPendingEvents();
+    if (pendingEvents.length) setTimeout(flushPendingEvents, 800);
+  });
+  document.addEventListener('click', function (ev) {
+    var el = ev.target.closest ? ev.target.closest('[data-track]') : null;
+    if (!el) return;
+    var props = {};
+    var ds = el.dataset || {};
+    Object.keys(ds).forEach(function (k) {
+      if (k.indexOf('track') === 0 && k.length > 5 && ds[k] !== '') {
+        props[k[5].toLowerCase() + k.slice(6)] = ds[k];
+      }
+    });
+    track(el.getAttribute('data-track'), props);
+  }, { capture: true, passive: true });
 
   function systemScheme() {
     return mediaDark && mediaDark.matches ? 'dark' : 'light';
@@ -23,6 +66,7 @@
   if (themeBtn) {
     themeBtn.addEventListener('click', function () {
       var next = currentScheme() === 'dark' ? 'light' : 'dark';
+      track('theme_toggle', { theme: next });
       try {
         if (next === systemScheme()) {
           localStorage.removeItem(STORAGE_KEY);
@@ -177,10 +221,12 @@
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1800);
   }
 
-  function copyText(text, btn) {
-    function markDone() {
-      showToast('已复制');
-      if (!btn) return;
+  var activeCmdKey = 'install';
+  function copyText(text, btn, onResult) {
+    function markDone(ok) {
+      if (typeof onResult === 'function') onResult(ok);
+      showToast(ok ? '已复制' : '请手动复制');
+      if (!ok || !btn) return;
       var label = btn.querySelector('span');
       var orig = label ? label.textContent : '';
       btn.classList.add('copied');
@@ -191,7 +237,7 @@
       }, 1300);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(markDone).catch(fallbackCopy);
+      navigator.clipboard.writeText(text).then(function () { markDone(true); }).catch(fallbackCopy);
     } else {
       fallbackCopy();
     }
@@ -204,11 +250,11 @@
         ta.style.left = '-9999px';
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand('copy');
+        var copied = document.execCommand('copy');
         document.body.removeChild(ta);
-        markDone();
+        markDone(copied !== false);
       } catch (err) {
-        showToast('请手动复制');
+        markDone(false);
       }
     }
   }
@@ -216,18 +262,31 @@
   document.addEventListener('click', function (ev) {
     var tBtn = ev.target.closest('[data-copy-target]');
     if (tBtn) {
-      var src = document.getElementById(tBtn.getAttribute('data-copy-target'));
-      if (src) copyText(src.textContent.trim(), tBtn);
+      var targetId = tBtn.getAttribute('data-copy-target');
+      var src = document.getElementById(targetId);
+      if (src) {
+        var copyLabel = targetId === 'heroCmd' ? 'hero_cmd' : ('cmd_' + activeCmdKey);
+        copyText(src.textContent.trim(), tBtn, function (ok) {
+          track('copy_text', { label: copyLabel, version: latestTag, ok: ok });
+        });
+      }
       return;
     }
     var rBtn = ev.target.closest('[data-copy-raw]');
     if (rBtn) {
-      copyText((rBtn.getAttribute('data-copy-raw') || '').replace(/\\n/g, '\n'), rBtn);
+      var shaFile = rBtn.getAttribute('data-sha-file');
+      copyText((rBtn.getAttribute('data-copy-raw') || '').replace(/\\n/g, '\n'), rBtn, function (ok) {
+        track('copy_sha256', shaFile ? { scope: 'file', file: shaFile, version: latestTag, ok: ok } : { scope: 'all', version: latestTag, ok: ok });
+      });
       return;
     }
     var hBtn = ev.target.closest('.checksum-hash');
     if (hBtn) {
-      copyText(hBtn.getAttribute('data-full-hash') || hBtn.textContent.trim(), null);
+      var row = hBtn.closest('.checksum-row');
+      var fileEl = row ? row.querySelector('.checksum-file') : null;
+      copyText(hBtn.getAttribute('data-full-hash') || hBtn.textContent.trim(), null, function (ok) {
+        track('copy_sha256', { scope: 'file', file: fileEl ? fileEl.textContent.trim() : '', version: latestTag, ok: ok });
+      });
     }
   });
 
@@ -262,6 +321,7 @@
       btn.setAttribute('aria-pressed', state[key] ? 'true' : 'false');
       var st = btn.querySelector('.p-state');
       if (st) st.textContent = state[key] ? '运行' : '已停';
+      track('proto_toggle', { proto: key, enabled: state[key] });
       if (state.hy2 && state.vless) protoHint.textContent = '订阅输出：2 个节点（手动切换）';
       else if (state.hy2) protoHint.textContent = '订阅输出：仅 HY2（VLESS 已隐藏）';
       else if (state.vless) protoHint.textContent = '订阅输出：仅 VLESS（HY2 已隐藏）';
@@ -296,6 +356,7 @@
         b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
       });
       var key = btn.getAttribute('data-client');
+      track('tab_switch', { group: 'client', tab: key, method: 'tab' });
       clientCode.classList.add('is-swap');
       setTimeout(function () {
         clientCode.textContent = CLIENT_SNIPPETS[key] || '';
@@ -360,8 +421,10 @@
     domainBar.addEventListener('click', function (ev) {
       var btn = ev.target.closest('button[data-route]');
       if (!btn) return;
-      var info = ROUTES[btn.getAttribute('data-route')];
+      var routeKey = btn.getAttribute('data-route');
+      var info = ROUTES[routeKey];
       if (!info) return;
+      track('route_sim', { domain: info.domain, target: info.target });
       domainBar.querySelectorAll('button').forEach(function (b) {
         b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
       });
@@ -437,6 +500,7 @@
   setupSlidingTabs('.tablist', function (tab) {
     if (!showcaseImg) return;
     var nextSrc = tab.getAttribute('data-shot') || '';
+    track('tab_switch', { group: 'preview', tab: tab.id.replace(/^tab-/, ''), method: 'tab' });
     if (showcasePanel && tab.id) showcasePanel.setAttribute('aria-labelledby', tab.id);
     if (showcaseCaption) showcaseCaption.textContent = tab.getAttribute('data-caption') || '';
     if (showcaseMeta) showcaseMeta.textContent = tab.getAttribute('data-meta') || '';
@@ -462,6 +526,7 @@
   var lightboxClose = document.getElementById('lightboxClose');
   function openLightbox() {
     if (!lightbox || !lightboxImg || !showcaseImg) return;
+    track('lightbox_open', { shot: (showcaseImg.getAttribute('src') || '').split('/').pop() });
     lightboxImg.src = showcaseImg.currentSrc || showcaseImg.src;
     if (lightboxTitle && showcaseMeta) lightboxTitle.textContent = showcaseMeta.textContent;
     if (typeof lightbox.showModal === 'function') lightbox.showModal();
@@ -480,8 +545,6 @@
   if (lightbox) lightbox.addEventListener('click', function (ev) { if (ev.target === lightbox) closeLightbox(); });
 
   // Deploy Command Switcher
-  var latestTagEl = document.querySelector('.release-badge');
-  var latestTag = latestTagEl ? latestTagEl.textContent.trim() : 'v2.1.3';
   var repoSlug = 'keiraee/hy2-allin-one';
 
   var CMD_MAP = {
@@ -527,8 +590,11 @@
   var cmdLabel = document.getElementById('cmdLabel');
   var cmdBlock = document.getElementById('cmdBlock');
   setupSlidingTabs('.cmd-tabs', function (tab) {
-    var entry = CMD_MAP[tab.getAttribute('data-cmd-key')];
+    var key = tab.getAttribute('data-cmd-key');
+    var entry = CMD_MAP[key];
     if (!entry) return;
+    activeCmdKey = key;
+    track('tab_switch', { group: 'cmd', tab: key, method: 'tab' });
     if (cmdPanel && tab.id) cmdPanel.setAttribute('aria-labelledby', tab.id);
     if (cmdLabel) cmdLabel.textContent = entry.label;
     if (cmdBlock) cmdBlock.textContent = entry.code;
@@ -576,7 +642,26 @@
     if (moreWrap) moreWrap.hidden = filtering || !cards.some(function (c) { return c.classList.contains('is-collapsed-item'); });
   }
 
-  if (searchInput) searchInput.addEventListener('input', applyChangelogFilter);
+  var sha256Details = document.getElementById('sha256Details');
+  if (sha256Details) {
+    sha256Details.addEventListener('toggle', function () {
+      track('section_toggle', { id: 'sha256sums', open: sha256Details.open });
+    });
+  }
+
+  var searchTrackTimer = null;
+  if (searchInput) {
+    searchInput.addEventListener('input', function () {
+      applyChangelogFilter();
+      if (searchTrackTimer) clearTimeout(searchTrackTimer);
+      var q = searchInput.value.trim();
+      if (!q) return;
+      searchTrackTimer = setTimeout(function () {
+        var visible = cards.filter(function (c) { return !c.hidden; }).length;
+        track('changelog_search', { query: q.slice(0, 40), matched: visible });
+      }, 700);
+    });
+  }
   if (searchClear) searchClear.addEventListener('click', function () {
     searchInput.value = '';
     applyChangelogFilter();
@@ -587,6 +672,8 @@
       activeFilter = btn.getAttribute('data-filter') || 'all';
       filterBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
       applyChangelogFilter();
+      var visible = cards.filter(function (c) { return !c.hidden; }).length;
+      track('changelog_filter', { filter: activeFilter, matched: visible });
     });
   });
   if (moreBtn && timeline) {
@@ -594,6 +681,7 @@
       isExpanded = !isExpanded;
       timeline.classList.toggle('is-expanded', isExpanded);
       moreBtn.textContent = isExpanded ? '收起历史版本' : '展开全部 ' + totalCount + ' 个版本';
+      track('changelog_toggle', { action: isExpanded ? 'expand_all' : 'collapse_all', count: totalCount });
     });
   }
 
