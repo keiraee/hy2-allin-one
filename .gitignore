@@ -22,3 +22,5 @@ __pycache__/
 /assets/icon/
 tests/.*.js
 tests/.*.mjs
+# 本地站点构建产物
+/build/

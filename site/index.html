@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('color-scheme');
+        if (saved === 'light' || saved === 'dark') {
+          var meta = document.querySelector('meta[name="color-scheme"]');
+          if (meta) meta.setAttribute('content', saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <title>HY2 AIO — 双协议代理与轻量 Web 面板 (__LATEST_TAG__)</title>
+  <meta name="description" content="Hysteria 2 + VLESS Reality 一键部署，Clash/sing-box 同源分流、流量热力分析与 SHA256 模块校验，512MB 小机稳跑。">
+  <link rel="canonical" href="__SITE_URL__">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="HY2 AIO">
+  <meta property="og:title" content="HY2 AIO __LATEST_TAG__ — 双协议代理与轻量面板">
+  <meta property="og:description" content="Hysteria 2 + VLESS Reality 一键部署，同源分流、多用户监控、512MB 稳跑。">
+  <meta property="og:url" content="__SITE_URL__">
+  <meta property="og:image" content="__SITE_URL__assets/screenshots/panel-light.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="HY2 AIO __LATEST_TAG__">
+  <meta name="twitter:description" content="Hysteria 2 + VLESS Reality 一键部署，同源分流与轻量监控面板。">
+  <meta name="twitter:image" content="__SITE_URL__assets/screenshots/panel-light.png">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a78d6'/%3E%3Cpath d='M9 10v12M23 10v12M9 16h14' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='9' cy='10' r='2' fill='%23fff'/%3E%3Ccircle cx='23' cy='22' r='2' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="preload" href="assets/fonts/lxgw-wenkai-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/lxgw-wenkai-medium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/jetbrains-mono-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script type="application/ld+json">__LD_JSON__</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+
+  <!-- SVG Symbol Sprite -->
+  <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 24 24" fill="none">
+      <rect x="2" y="2" width="20" height="20" rx="5" fill="var(--accent)"/>
+      <path d="M7.5 7.5v9M16.5 7.5v9M7.5 12h9" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="7.5" cy="7.5" r="1.4" fill="#ffffff"/>
+      <circle cx="16.5" cy="16.5" r="1.4" fill="#ffffff"/>
+    </symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49 0-.24-.01-1.05-.01-1.91-2.78.62-3.37-1.2-3.37-1.2-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.9 1.56 2.35 1.11 2.92.85.09-.66.35-1.11.63-1.36-2.22-.26-4.55-1.14-4.55-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05a9.35 9.35 0 0 1 5 0c1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.81 0 .27.18.6.69.49A10.22 10.22 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 5.88 6.49.94-4.7 4.58 1.11 6.46L12 17.3l-5.8 3.06 1.11-6.46-4.7-4.58 6.49-.94L12 2.5z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6M12 19h8"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  </svg>
+
+  <!-- Sticky Top Bar -->
+  <header class="topbar" id="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top" aria-label="HY2 AIO 首页">
+        <svg class="brand-mark" aria-hidden="true"><use href="#i-logo"/></svg>
+        <span class="brand-name">HY2 AIO</span>
+      </a>
+
+      <nav class="nav-links" id="navLinks" aria-label="主导航">
+        <a href="#features" data-nav="features">特性</a>
+        <a href="#routing" data-nav="routing">分流</a>
+        <a href="#preview" data-nav="preview">预览</a>
+        <a href="#deploy" data-nav="deploy">部署</a>
+        <a href="#changelog" data-nav="changelog">日志</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="切换主题" title="切换浅色 / 深色">
+          <svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+          <svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+        </button>
+        <a class="gh-pill" href="__REPO_URL__" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库">
+          <svg class="ico" aria-hidden="true"><use href="#i-github"/></svg>
+          <span class="gh-label">GitHub</span>
+          <span class="gh-stars">
+            <svg class="ico-sm" aria-hidden="true"><use href="#i-star"/></svg>
+            <span class="num">__STARS__</span>
+          </span>
+        </a>
+      </div>
+    </div>
+    <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="hero-ambient" aria-hidden="true">
+        <span class="scan-beam"></span>
+        <span class="signal-orb"></span>
+      </div>
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <a class="version-pill hero-enter" style="--d:0" href="#changelog">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span class="num">__LATEST_TAG__</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span class="num">__LATEST_DATE__</span>
+            <svg class="ico-xs" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+          </a>
+
+          <h1 class="hero-title hero-enter" style="--d:1">双协议代理，<br>一座面板管到底。</h1>
+          <p class="hero-desc hero-enter" style="--d:2">Hysteria 2 + VLESS Reality 一键部署，同源分流、多用户监控、512MB 稳跑。</p>
+
+          <div class="hero-ctas hero-enter" style="--d:3">
+            <a class="btn primary" href="#deploy">
+              <svg class="ico" aria-hidden="true"><use href="#i-terminal"/></svg>
+              <span>立即部署</span>
+            </a>
+            <a class="btn" href="#routing">
+              <span>体验分流演示</span>
+              <svg class="ico" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+            </a>
+          </div>
+
+          <div class="quick-cmd hero-enter" style="--d:4" role="group" aria-label="一键安装命令">
+            <span class="prompt mono" aria-hidden="true">$</span>
+            <code class="mono" id="heroCmd">curl -fsSL https://raw.githubusercontent.com/__REPO_SLUG__/__LATEST_TAG__/hy2.sh -o hy2.sh &amp;&amp; sudo bash hy2.sh install</code>
+            <button class="copy-chip" type="button" data-copy-target="heroCmd" aria-label="复制安装命令">
+              <svg class="ico-sm" aria-hidden="true"><use href="#i-copy"/></svg>
+              <span>复制</span>
+            </button>
+          </div>
+
+          <dl class="hero-facts hero-enter" style="--d:5">
+            <div>
+              <dt>SHA256 模块</dt>
+              <dd class="num"><span data-count="__MODULE_COUNT__">__MODULE_COUNT__</span> 个</dd>
+            </div>
+            <div>
+              <dt>发布版本</dt>
+              <dd class="num"><span data-count="__VERSION_COUNT__">__VERSION_COUNT__</span> 个</dd>
+            </div>
+            <div>
+              <dt>内存门槛</dt>
+              <dd class="num">512 MB</dd>
+            </div>
+            <div>
+              <dt>开源协议</dt>
+              <dd>MIT</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="hero-stage hero-enter" style="--d:3">
+          <div class="tilt-wrap" id="heroTilt">
+            <div class="browser-frame hero-frame">
+              <div class="browser-chrome">
+                <div class="chrome-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                <div class="chrome-url mono">node.example.org/panel/</div>
+                <span class="chrome-live mono" id="heroTicker">UDP 8443</span>
+              </div>
+              <div class="hero-shots">
+                <img class="shot-light" src="assets/screenshots/panel-light.png" alt="HY2 AIO 管理面板浅色主题" width="2720" height="1720" fetchpriority="high">
+                <img class="shot-dark" src="assets/screenshots/panel-dark.png" alt="HY2 AIO 管理面板深色主题" width="2720" height="1720" loading="eager">
+              </div>
+              <div class="tilt-glare" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <div class="float-chip float-chip-top">
+            <span class="pulse-dot ok" aria-hidden="true"></span>
+            <span class="mono">hy2 · xray · caddy</span>
+          </div>
+
+          <div class="float-chip float-chip-bottom">
+            <img src="assets/icons/clash-64.webp" alt="" width="17" height="17">
+            <img src="assets/icons/singbox-64.webp" alt="" width="17" height="17">
+            <img src="assets/icons/v2ray-64.webp" alt="" width="17" height="17">
+            <span>原生订阅 · 扫码</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento Features (Interactive Micro-widgets) -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow mono">FEATURES</span>
+          <h2>核心能力</h2>
+        </div>
+
+        <div class="bento-grid">
+          <!-- Card 1: Dual Protocol Toggle Demo -->
+          <article class="bento-card bento-wide spotlight reveal" style="--stagger:0">
+            <div class="bento-top">
+              <div>
+                <h3>双协议并发</h3>
+                <p>UDP / TCP 同端口复用，面板独立开关并联动订阅。</p>
+              </div>
+              <span class="micro-tag mono">8443</span>
+            </div>
+            <div class="proto-widget" id="protoWidget">
+              <button type="button" class="proto-switch on" data-proto="hy2" aria-pressed="true">
+                <span class="p-dot"></span>
+                <span class="mono">Hysteria 2</span>
+                <span class="p-sub mono">UDP · QUIC</span>
+                <span class="p-state">运行</span>
+              </button>
+              <button type="button" class="proto-switch on" data-proto="vless" aria-pressed="true">
+                <span class="p-dot"></span>
+                <span class="mono">VLESS Reality</span>
+                <span class="p-sub mono">TCP · Vision</span>
+                <span class="p-state">运行</span>
+              </button>
+            </div>
+            <div class="proto-hint mono" id="protoHint">订阅输出：2 个节点（手动切换）</div>
+          </article>
+
+          <!-- Card 2: Heatmap Mini -->
+          <article class="bento-card spotlight reveal" style="--stagger:1">
+            <div class="bento-top">
+              <div>
+                <h3>7 天流量热力</h3>
+                <p>HY2 + Xray 合并采集，10 秒刷新。</p>
+              </div>
+              <span class="micro-tag mono">Stats</span>
+            </div>
+            <div class="mini-heat" id="miniHeat" aria-hidden="true"></div>
+          </article>
+
+          <!-- Card 3: IP Geo Badges -->
+          <article class="bento-card spotlight reveal" style="--stagger:2">
+            <div class="bento-top">
+              <div>
+                <h3>归属地与踢人</h3>
+                <p>SVG 国旗、运营商识别，禁用即踢线。</p>
+              </div>
+              <span class="micro-tag mono">/kick</span>
+            </div>
+            <div class="geo-stack">
+              <span class="geo-pill"><svg class="flag" viewBox="0 0 30 20"><rect width="30" height="20" fill="#de2910"/><g fill="#ffde00"><polygon points="6,3 7.2,6.6 11,6.6 8,8.8 9.2,12.4 6,10.2 2.8,12.4 4,8.8 1,6.6 4.8,6.6"/><circle cx="12.5" cy="2.6" r="1"/><circle cx="15.4" cy="5" r="1"/><circle cx="15.4" cy="8.8" r="1"/><circle cx="12.5" cy="11.2" r="1"/></g></svg>广东 深圳<i class="isp ct"></i>电信</span>
+              <span class="geo-pill"><svg class="flag" viewBox="0 0 30 20"><rect width="30" height="20" fill="#de2910"/><g fill="#ffde00"><polygon points="6,3 7.2,6.6 11,6.6 8,8.8 9.2,12.4 6,10.2 2.8,12.4 4,8.8 1,6.6 4.8,6.6"/><circle cx="12.5" cy="2.6" r="1"/><circle cx="15.4" cy="5" r="1"/><circle cx="15.4" cy="8.8" r="1"/><circle cx="12.5" cy="11.2" r="1"/></g></svg>上海<i class="isp cu"></i>联通</span>
+              <span class="geo-pill"><svg class="flag" viewBox="0 0 30 20"><rect width="30" height="20" fill="#ed2939"/><rect y="10" width="30" height="10" fill="#fff"/><circle cx="9" cy="5" r="4" fill="#fff"/><circle cx="10.5" cy="4.4" r="3.5" fill="#ed2939"/></svg>新加坡<i class="isp sg"></i>出口</span>
+            </div>
+          </article>
+
+          <!-- Card 4: Client Subscription Switcher -->
+          <article class="bento-card bento-wide spotlight reveal" style="--stagger:3">
+            <div class="bento-top">
+              <div>
+                <h3>多端自适应订阅</h3>
+                <p>按 UA 自动适配 sing-box 1.11–1.14+，内置离线二维码。</p>
+              </div>
+              <div class="mini-client-tabs" role="tablist" aria-label="订阅格式预览">
+                <button type="button" role="tab" aria-selected="true" data-client="clash"><img src="assets/icons/clash-64.webp" alt="" width="15" height="15"><span>Clash</span></button>
+                <button type="button" role="tab" aria-selected="false" data-client="singbox"><img src="assets/icons/singbox-64.webp" alt="" width="15" height="15"><span>sing-box</span></button>
+                <button type="button" role="tab" aria-selected="false" data-client="v2ray"><img src="assets/icons/v2ray-64.webp" alt="" width="15" height="15"><span>v2ray</span></button>
+              </div>
+            </div>
+            <pre class="mini-code mono" id="miniClientCode">rule-providers:
+  geosite-apple-cn: { format: mrs, url: /rules/apple-cn.mrs }
+  geosite-cn:       { format: mrs, url: /rules/cn.mrs }
+  geoip-cn:         { format: mrs, url: /rules/geoip-cn.mrs }</pre>
+          </article>
+
+          <!-- Card 5: Same-Origin & Security -->
+          <article class="bento-card bento-wide spotlight reveal" style="--stagger:4">
+            <div class="bento-top">
+              <div>
+                <h3>校验与回滚</h3>
+                <p>下载强制比对哈希，升级前自动留存 10 份回滚快照。</p>
+              </div>
+              <span class="micro-tag mono">__MODULE_COUNT__/__MODULE_COUNT__</span>
+            </div>
+            <div class="verify-anim" aria-hidden="true">
+              <div class="verify-bar"><span></span></div>
+              <div class="verify-lines verify-grid mono">
+                <span><svg class="ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>app/server.py</span>
+                <span><svg class="ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>app/subscription.py</span>
+                <span><svg class="ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>lib/network.sh</span>
+                <span><svg class="ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>web/index.html</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Routing Flow Simulator -->
+    <section class="band" id="routing">
+      <div class="container">
+        <div class="section-head head-row reveal">
+          <div>
+            <span class="eyebrow mono">SMART ROUTING</span>
+            <h2>点击域名，看流量怎么走</h2>
+          </div>
+          <span class="sim-badge mono">域名优先 · IP 兜底</span>
+        </div>
+
+        <div class="router-sim reveal">
+          <div class="domain-chips" role="tablist" aria-label="测试分流域名">
+            <button type="button" role="tab" aria-selected="true" data-route="apple">apps.apple.com</button>
+            <button type="button" role="tab" aria-selected="false" data-route="youtube">googlevideo.com</button>
+            <button type="button" role="tab" aria-selected="false" data-route="weixin">36.155.189.213</button>
+            <button type="button" role="tab" aria-selected="false" data-route="github">github.com</button>
+            <button type="button" role="tab" aria-selected="false" data-route="douyin">jinritemai.com</button>
+          </div>
+
+          <div class="flow-stage" id="flowStage" data-target="direct">
+            <svg class="flow-svg" viewBox="0 0 920 220" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+              <defs>
+                <linearGradient id="gProxy" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.25"/>
+                  <stop offset="100%" stop-color="var(--accent)"/>
+                </linearGradient>
+                <linearGradient id="gDirect" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="var(--ok)" stop-opacity="0.25"/>
+                  <stop offset="100%" stop-color="var(--ok)"/>
+                </linearGradient>
+              </defs>
+
+              <!-- Base tracks -->
+              <path class="track" d="M 150 110 L 340 110"/>
+              <path class="track track-direct" d="M 540 110 C 625 110, 625 56, 710 56"/>
+              <path class="track track-proxy" d="M 540 110 C 625 110, 625 164, 710 164"/>
+
+              <!-- Active animated dashed paths -->
+              <path class="pulse-path pulse-in" d="M 150 110 L 340 110"/>
+              <path class="pulse-path pulse-direct" d="M 540 110 C 625 110, 625 56, 710 56"/>
+              <path class="pulse-path pulse-proxy" d="M 540 110 C 625 110, 625 164, 710 164"/>
+
+              <!-- Traveling packet dots -->
+              <circle class="packet packet-in" r="4.5">
+                <animateMotion dur="1.4s" repeatCount="indefinite" path="M 150 110 L 340 110"/>
+              </circle>
+              <circle class="packet packet-direct" r="4.5">
+                <animateMotion dur="1.4s" repeatCount="indefinite" path="M 540 110 C 625 110, 625 56, 710 56"/>
+              </circle>
+              <circle class="packet packet-proxy" r="4.5">
+                <animateMotion dur="1.4s" repeatCount="indefinite" path="M 540 110 C 625 110, 625 164, 710 164"/>
+              </circle>
+
+              <!-- Nodes -->
+              <g class="node">
+                <rect x="24" y="76" width="128" height="68" rx="8"/>
+                <text x="88" y="105" text-anchor="middle" class="node-title">客户端请求</text>
+                <text x="88" y="126" text-anchor="middle" class="node-sub" id="svgDomain">apps.apple.com</text>
+              </g>
+
+              <g class="node node-engine">
+                <rect x="340" y="64" width="200" height="92" rx="8"/>
+                <text x="440" y="96" text-anchor="middle" class="node-title">同源分流引擎</text>
+                <text x="440" y="118" text-anchor="middle" class="node-rule" id="svgRule">geosite-apple-cn</text>
+                <text x="440" y="138" text-anchor="middle" class="node-sub" id="svgDns">DNS: 国内 DoH</text>
+              </g>
+
+              <g class="node node-direct">
+                <rect x="710" y="24" width="186" height="64" rx="8"/>
+                <text x="803" y="52" text-anchor="middle" class="node-title">DIRECT 直连</text>
+                <text x="803" y="72" text-anchor="middle" class="node-sub">低延迟 · 不绕远</text>
+              </g>
+
+              <g class="node node-proxy">
+                <rect x="710" y="132" width="186" height="64" rx="8"/>
+                <text x="803" y="160" text-anchor="middle" class="node-title">PROXY 代理</text>
+                <text x="803" y="180" text-anchor="middle" class="node-sub">HY2 / VLESS 出口</text>
+              </g>
+            </svg>
+          </div>
+
+          <div class="sim-explain" id="simExplain" aria-live="polite">
+            <span class="sim-pill direct" id="simPill">DIRECT</span>
+            <span id="simText">命中 <code>geosite-apple-cn</code> + 本地 DNS，规避 App Store 跨境风控与 CDN 劈叉。</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screenshot Showcase -->
+    <section class="section" id="preview">
+      <div class="container">
+        <div class="section-head head-row reveal">
+          <div>
+            <span class="eyebrow mono">PREVIEW</span>
+            <h2>真实面板预览</h2>
+          </div>
+          <span class="head-meta mono">点击图片可放大</span>
+        </div>
+
+        <div class="showcase reveal">
+          <div class="tablist sliding-tabs" role="tablist" aria-label="面板截图切换" data-slider="preview">
+            <span class="tab-slider" aria-hidden="true"></span>
+            <button role="tab" type="button" id="tab-light" aria-selected="true" aria-controls="showcasePanel" data-shot="assets/screenshots/panel-light.png" data-caption="主面板浅色：整机流量、负载、服务状态与可排序用户表。" data-meta="web/index.html · Light">浅色总览</button>
+            <button role="tab" type="button" id="tab-dark" aria-selected="false" aria-controls="showcasePanel" tabindex="-1" data-shot="assets/screenshots/panel-dark.png" data-caption="主面板深色：跟随系统偏好，无闪烁切换。" data-meta="web/index.html · Dark">深色总览</button>
+            <button role="tab" type="button" id="tab-traffic" aria-selected="false" aria-controls="showcasePanel" tabindex="-1" data-shot="assets/screenshots/traffic-modal.png" data-caption="流量分析：热力图、作息曲线、SVG 趋势峰值与按日堆叠。" data-meta="HY2 + Xray StatsService">流量热力</button>
+            <button role="tab" type="button" id="tab-geo" aria-selected="false" aria-controls="showcasePanel" tabindex="-1" data-shot="assets/screenshots/traffic-geo.png" data-caption="IP 归属与站点：SVG 国旗、运营商徽章、Top 5 环图。" data-meta="SVG Flags · Donut Chart">IP 与站点</button>
+            <button role="tab" type="button" id="tab-menu" aria-selected="false" aria-controls="showcasePanel" tabindex="-1" data-shot="assets/screenshots/panel-menu.png" data-caption="操作菜单：真客户端图标、子菜单、轮换与踢下线。" data-meta="assets/icons/*.webp">订阅菜单</button>
+            <button role="tab" type="button" id="tab-qr" aria-selected="false" aria-controls="showcasePanel" tabindex="-1" data-shot="assets/screenshots/qr-modal.png" data-caption="离线二维码：自托管 Canvas 渲染，零外链依赖。" data-meta="qrcode.min.js">扫码导入</button>
+          </div>
+
+          <div class="showcase-panel" id="showcasePanel" role="tabpanel" aria-labelledby="tab-light">
+            <div class="browser-frame">
+              <div class="browser-chrome">
+                <div class="chrome-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                <div class="chrome-url mono" id="showcaseMeta">web/index.html · Light</div>
+                <button class="chrome-zoom" id="zoomBtn" type="button" aria-label="放大查看">
+                  <svg class="ico-sm" aria-hidden="true"><use href="#i-expand"/></svg>
+                  <span>放大</span>
+                </button>
+              </div>
+              <button class="showcase-media" id="showcaseMediaBtn" type="button" aria-label="点击放大当前截图">
+                <img id="showcaseImg" src="assets/screenshots/panel-light.png" alt="HY2 AIO 主面板浅色截图" width="2720" height="1720">
+              </button>
+            </div>
+            <p class="showcase-caption" id="showcaseCaption" aria-live="polite">主面板浅色：整机流量、负载、服务状态与可排序用户表。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Deploy & Releases -->
+    <section class="band" id="deploy">
+      <div class="container">
+        <div class="section-head head-row reveal">
+          <div>
+            <span class="eyebrow mono">DEPLOY</span>
+            <h2>部署与下载</h2>
+          </div>
+          <div class="comp-pills mono" aria-label="默认组件版本">
+            <span>Hysteria __HYSTERIA_VERSION__</span>
+            <span>Xray __XRAY_VERSION__</span>
+            <span>Caddy __CADDY_VERSION__</span>
+          </div>
+        </div>
+
+        <div class="deploy-grid reveal">
+          <div class="panel-card">
+            <div class="cmd-tabs sliding-tabs" role="tablist" aria-label="命令分类" data-slider="cmd">
+              <span class="tab-slider" aria-hidden="true"></span>
+              <button role="tab" type="button" id="cmd-tab-install" aria-selected="true" aria-controls="cmdPanel" data-cmd-key="install">新机安装</button>
+              <button role="tab" type="button" id="cmd-tab-upgrade" aria-selected="false" aria-controls="cmdPanel" tabindex="-1" data-cmd-key="upgrade">升级</button>
+              <button role="tab" type="button" id="cmd-tab-main" aria-selected="false" aria-controls="cmdPanel" tabindex="-1" data-cmd-key="main">main</button>
+              <button role="tab" type="button" id="cmd-tab-auto" aria-selected="false" aria-controls="cmdPanel" tabindex="-1" data-cmd-key="auto">无人值守</button>
+              <button role="tab" type="button" id="cmd-tab-cli" aria-selected="false" aria-controls="cmdPanel" tabindex="-1" data-cmd-key="cli">常用</button>
+            </div>
+
+            <div id="cmdPanel" role="tabpanel" aria-labelledby="cmd-tab-install">
+              <div class="cmd-header">
+                <span id="cmdLabel" class="cmd-label">中文交互向导，默认端口 8443</span>
+                <button class="copy-chip" id="cmdCopyBtn" type="button" data-copy-target="cmdBlock">
+                  <svg class="ico-sm" aria-hidden="true"><use href="#i-copy"/></svg>
+                  <span>复制</span>
+                </button>
+              </div>
+              <pre class="code-box"><code id="cmdBlock" class="mono">curl -fsSL https://raw.githubusercontent.com/__REPO_SLUG__/__LATEST_TAG__/hy2.sh -o hy2.sh
+sudo bash hy2.sh install
+
+hy2 panel   # 查看面板账号
+hy2 show    # 查看订阅信息</code></pre>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="release-head">
+              <div class="release-tag-row">
+                <span class="release-badge num">__LATEST_TAG__</span>
+                <span class="release-date num">__LATEST_DATE__</span>
+              </div>
+              <a class="btn-link" href="__REPO_URL__/releases/tag/__LATEST_TAG__" target="_blank" rel="noopener noreferrer">
+                <span>Release</span>
+                <svg class="ico-xs" aria-hidden="true"><use href="#i-arrow-up-right"/></svg>
+              </a>
+            </div>
+
+            <div class="asset-list">
+              __RELEASE_ASSETS__
+            </div>
+
+            <div class="verify-box">
+              <div class="verify-head">
+                <span><svg class="ico-xs inline-ico" aria-hidden="true"><use href="#i-shield"/></svg> SHA256SUMS（__MODULE_COUNT__ 项）</span>
+                <button class="copy-chip subtle" type="button" data-copy-raw="__SHA256_RAW_ATTR__">
+                  <svg class="ico-sm" aria-hidden="true"><use href="#i-copy"/></svg>
+                  <span>复制全部</span>
+                </button>
+              </div>
+              <details class="checksum-details">
+                <summary>
+                  <span>查看完整校验清单</span>
+                  <svg class="ico-sm chev" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                </summary>
+                <div class="checksum-list">
+                  __SHA256_ROWS__
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Changelog Timeline -->
+    <section class="section" id="changelog">
+      <div class="container">
+        <div class="section-head head-row reveal">
+          <div>
+            <span class="eyebrow mono">CHANGELOG</span>
+            <h2>更新日志</h2>
+          </div>
+          <span class="result-count num" id="changelogCount" aria-live="polite">__VERSION_COUNT__ / __VERSION_COUNT__</span>
+        </div>
+
+        <div class="changelog-toolbar reveal">
+          <div class="search-wrap">
+            <svg class="ico-sm search-ico" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="changelogSearch" class="search-input" type="search" placeholder="搜索版本或关键词…（按 /）" autocomplete="off" aria-label="搜索更新日志">
+            <kbd class="kbd" id="searchKbd" aria-hidden="true">/</kbd>
+            <button class="search-clear" id="searchClear" type="button" aria-label="清空搜索" hidden>
+              <svg class="ico-xs" aria-hidden="true"><use href="#i-x"/></svg>
+            </button>
+          </div>
+
+          <div class="filter-pills" role="group" aria-label="按类型筛选">
+            <button class="filter-pill active" type="button" data-filter="all">全部</button>
+            <button class="filter-pill" type="button" data-filter="features">新功能</button>
+            <button class="filter-pill" type="button" data-filter="fixes">修复</button>
+          </div>
+        </div>
+
+        <div class="timeline" id="timeline">
+          __TIMELINE_HTML__
+        </div>
+
+        <div class="timeline-empty" id="timelineEmpty" hidden>
+          无匹配记录，试试 <code>App Store</code>、<code>DNS</code> 或 <code>VLESS</code>。
+        </div>
+
+        <div class="timeline-more-wrap">
+          <button class="btn" id="toggleAllReleases" type="button">展开全部 __VERSION_COUNT__ 个版本</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-left">
+        <div class="brand">
+          <svg class="brand-mark" aria-hidden="true"><use href="#i-logo"/></svg>
+          <span class="brand-name">HY2 AIO</span>
+        </div>
+        <span class="footer-note">MIT · © 2026 keiraee · 自托管 LXGW WenKai / JetBrains Mono</span>
+      </div>
+      <div class="footer-links">
+        <a href="__REPO_URL__" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="__REPO_URL__/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="__REPO_URL__/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">CHANGELOG</a>
+        <a href="__REPO_URL__/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+      </div>
+    </div>
+    <div class="watermark" aria-hidden="true">HY2 AIO</div>
+  </footer>
+
+  <!-- Lightbox -->
+  <dialog id="lightbox" class="lightbox" aria-label="截图放大预览">
+    <div class="lightbox-bar">
+      <span id="lightboxTitle" class="mono"></span>
+      <button id="lightboxClose" class="icon-btn" type="button" aria-label="关闭">
+        <svg class="ico" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="lightbox-body">
+      <img id="lightboxImg" src="assets/screenshots/panel-light.png" alt="">
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="assets/app.js" defer></script>
+</body>
+</html>

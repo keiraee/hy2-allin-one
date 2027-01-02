@@ -2,7 +2,7 @@
 
 一键部署 Hysteria 2 + VLESS+Reality + 多用户订阅 + 轻量 Web 面板（512MB 小机友好）。
 
-**稳定版**见 [Releases](https://github.com/keiraee/hy2-allin-one/releases)（含版本说明与变更记录）。  
+**项目主页**：[https://keiraee.github.io/hy2-allin-one/](https://keiraee.github.io/hy2-allin-one/) · **最新稳定版**：[v2.1.3](https://github.com/keiraee/hy2-allin-one/releases/latest) · **更新日志**：[CHANGELOG.md](CHANGELOG.md)  
 想先试用仓库 `main` 上还没发版的功能，见下方 [试用 main 开发版](#试用-main-开发版)。
 
 ## 快速开始（新机器安装）
